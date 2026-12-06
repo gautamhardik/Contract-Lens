@@ -50,12 +50,33 @@ def test_anonymous_is_viewer_by_default(monkeypatch):
     assert c.post("/write").status_code == 403
 
 
-def test_production_refuses_without_keys(monkeypatch):
+def test_production_without_keys_starts_read_only(monkeypatch):
+    """It used to refuse to start, which a managed host shows only as a 502."""
     monkeypatch.setenv("CONTRACTLENS_ENV", "production")
+    monkeypatch.setenv("CONTRACTLENS_ANON_ROLE", "admin")  # must not be honoured
     monkeypatch.delenv("CONTRACTLENS_API_KEYS", raising=False)
     monkeypatch.delenv("CONTRACTLENS_API_KEY", raising=False)
-    with pytest.raises(RuntimeError):
-        auth.check_production_auth()
+    assert "read-only" in auth.check_production_auth()
+    c = _app()
+    assert c.get("/read").status_code == 200
+    assert c.post("/write").status_code == 403
+
+
+def test_public_read_only_access_with_keys(monkeypatch):
+    """ANON_ROLE=viewer with keys: anyone may read, writes need an admin key."""
+    monkeypatch.setenv("CONTRACTLENS_API_KEYS", "adminkey:admin")
+    monkeypatch.setenv("CONTRACTLENS_ANON_ROLE", "viewer")
+    c = _app()
+    assert c.get("/read").status_code == 200
+    assert c.post("/write").status_code == 403
+    assert c.get("/read", headers={"X-API-Key": "wrong"}).status_code == 401
+    assert c.post("/write", headers={"X-API-Key": "adminkey"}).status_code == 200
+
+
+def test_anon_admin_is_never_granted_when_keys_exist(monkeypatch):
+    monkeypatch.setenv("CONTRACTLENS_API_KEYS", "adminkey:admin")
+    monkeypatch.setenv("CONTRACTLENS_ANON_ROLE", "admin")
+    assert _app().get("/read").status_code == 401
 
 
 def test_rate_limit_is_per_client():

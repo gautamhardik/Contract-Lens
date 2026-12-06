@@ -4,9 +4,12 @@ Configuration (environment):
 - CONTRACTLENS_API_KEYS   comma-separated "key:role" pairs, role = viewer | admin.
                           e.g. "k1-xxxx:admin,k2-yyyy:viewer"
 - CONTRACTLENS_API_KEY    legacy single key; treated as an admin key.
-- CONTRACTLENS_ANON_ROLE  role given to requests without a key when NO keys are
-                          configured (local development only). Default: viewer.
-- CONTRACTLENS_ENV        "production" refuses to start without API keys.
+- CONTRACTLENS_ANON_ROLE  role given to requests without a key. With no keys configured
+                          (local development) any role is allowed; default viewer. With
+                          keys configured, only "viewer" opens public read-only access;
+                          anything else means every request needs a key.
+- CONTRACTLENS_ENV        "production" without API keys runs read-only: nobody can
+                          upload, delete or clear, and /api/health reports a warning.
 - CONTRACTLENS_RATE_LIMIT requests per minute per client (default 120).
 
 Viewers can read and query; admins can also upload, delete and clear contracts.
@@ -61,10 +64,25 @@ def auth_is_configured() -> bool:
     return bool(_configured_keys())
 
 
-def check_production_auth() -> None:
-    """Fail fast if the service would run unauthenticated in production."""
-    if os.environ.get("CONTRACTLENS_ENV", "").lower() == "production" and not auth_is_configured():
-        raise RuntimeError("CONTRACTLENS_ENV=production requires CONTRACTLENS_API_KEYS to be set.")
+def _is_production() -> bool:
+    return os.environ.get("CONTRACTLENS_ENV", "").lower() == "production"
+
+
+def check_production_auth() -> Optional[str]:
+    """Return a warning if production runs without keys (it is then read-only).
+
+    The service used to refuse to start here; on managed hosts that surfaced only as an
+    opaque gateway error, so it now starts read-only and reports the problem instead.
+    """
+    if _is_production() and not auth_is_configured():
+        return ("CONTRACTLENS_ENV=production without CONTRACTLENS_API_KEYS: running read-only "
+                "(uploads, deletes and clears are disabled). Set CONTRACTLENS_API_KEYS.")
+    return None
+
+
+def _anon_role() -> str:
+    role = os.environ.get("CONTRACTLENS_ANON_ROLE", "viewer").strip().lower()
+    return role if role in ROLE_RANK else "viewer"
 
 
 def _fingerprint(key: str) -> str:
@@ -109,14 +127,22 @@ def authenticate(
             for known, role in keys.items():
                 if hmac.compare_digest(token.encode("utf-8"), known.encode("utf-8")):
                     return Principal(_fingerprint(known), role, True)
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid or missing API key.",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-    anon_role = os.environ.get("CONTRACTLENS_ANON_ROLE", "viewer").strip().lower()
-    client_ip = request.client.host if request.client else "unknown"
-    return Principal(f"ip_{client_ip}", anon_role if anon_role in ROLE_RANK else "viewer", False)
+        # A wrong key is always rejected; a missing key gets public read-only access
+        # only when that was asked for explicitly (CONTRACTLENS_ANON_ROLE=viewer).
+        if token or _anon_role() != "viewer":
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid or missing API key.",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        return Principal(f"ip_{_client_ip(request)}", "viewer", False)
+    # No keys: development, or production misconfigured (then capped at viewer).
+    role = "viewer" if _is_production() else _anon_role()
+    return Principal(f"ip_{_client_ip(request)}", role, False)
+
+
+def _client_ip(request: Request) -> str:
+    return request.client.host if request.client else "unknown"
 
 
 def require_role(min_role: str):

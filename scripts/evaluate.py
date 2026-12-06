@@ -17,6 +17,7 @@ if mode in ("fake", "offline"):
     os.environ["NVIDIA_API_KEY"] = ""
     os.environ["LLM_PROVIDER"] = "none"
 os.environ["PRELOAD_CORPUS"] = "true"
+os.environ["CONTRACTLENS_BLOCKING_STARTUP"] = "1"  # query only after the corpus has loaded
 os.environ.setdefault("CONTRACTLENS_EMBED_INLINE", "1")  # measure with neural embeddings, not the warm-up fallback
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("CONTRACTLENS_ANON_ROLE", "viewer")

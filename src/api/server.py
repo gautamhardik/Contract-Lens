@@ -76,6 +76,9 @@ class CorpusState:
     corpus_version: int = 0
     dense_backend: str = "none"
     llm_provider: Any = None
+    loading: bool = False
+    load_error: Optional[str] = None
+    auth_warning: Optional[str] = None
 
     # Multi-worker concurrency safety lock
     lock: asyncio.Lock = asyncio.Lock()
@@ -91,12 +94,39 @@ class CorpusState:
 state = CorpusState()
 
 
+def _load_corpus_in_background() -> None:
+    """Load the corpus off the startup path, recording any failure for /api/health.
+
+    Without a warm parse cache (e.g. an image built by a host's own Dockerfile) loading
+    takes minutes; the server must answer health checks during that time.
+    """
+    state.loading = True
+    try:
+        load_corpus_state()
+    except Exception as exc:  # reported by /api/health instead of killing the process
+        state.load_error = f"{type(exc).__name__}: {exc}"
+        logger.exception("Corpus load failed")
+    finally:
+        state.loading = False
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Validate configuration, then load the corpus (warm parse cache: seconds)."""
+    """Validate configuration, then load the corpus.
+
+    By default the corpus loads in a background thread and the server answers at once
+    (/api/health reports "loading"). CONTRACTLENS_BLOCKING_STARTUP=1 waits for the load
+    before serving, as the evaluation script needs.
+    """
     configure_logging()
-    check_production_auth()
-    await asyncio.to_thread(load_corpus_state)
+    state.auth_warning = check_production_auth()
+    if state.auth_warning:
+        logger.warning(state.auth_warning)
+    if os.environ.get("CONTRACTLENS_BLOCKING_STARTUP", "").lower() in ("1", "true", "yes"):
+        await asyncio.to_thread(load_corpus_state)
+    elif not state.is_loaded:
+        state.loading = True  # set before the thread starts, so no health check sees a gap
+        threading.Thread(target=_load_corpus_in_background, name="corpus-load", daemon=True).start()
     yield
 
 
@@ -398,11 +428,14 @@ def get_health() -> Response:
     llm = _llm_status()
     model_ok = (llm.get("model_check") or {}).get("available")
     problems = []
-    if not state.is_loaded:
+    loading = state.loading and not state.is_loaded
+    if state.load_error:
+        problems.append(f"corpus load failed: {state.load_error}")
+    elif not state.is_loaded and not loading:
         problems.append("corpus not loaded")
     if llm.get("mode") == "live" and model_ok is False:
         problems.append(f"LLM model unavailable: {(llm.get('model_check') or {}).get('reason')}")
-    warnings = []
+    warnings = [state.auth_warning] if state.auth_warning else []
     check = llm.get("model_check") or {}
     if check.get("failover"):
         warnings.append(
@@ -411,7 +444,8 @@ def get_health() -> Response:
         )
     summary = metrics.summary()
     body = {
-        "status": "healthy" if not problems else "degraded",
+        # "loading" answers 200: the process is up and will be ready without intervention.
+        "status": "degraded" if problems else ("loading" if loading else "healthy"),
         "problems": problems,
         "warnings": warnings,
         "loaded_documents": len(state.documents),

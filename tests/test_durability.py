@@ -145,6 +145,55 @@ def test_startup_does_not_wait_for_embeddings(dirs, monkeypatch):
         server.state.is_loaded = False
 
 
+def test_server_answers_health_while_corpus_loads(monkeypatch):
+    """A cold start (no parse cache) takes minutes; the API must answer meanwhile,
+    or a managed host's health check sees only a gateway error."""
+    import threading
+    from fastapi.testclient import TestClient
+    from src.api import server
+
+    release = threading.Event()
+    monkeypatch.setattr(server, "load_corpus_state", lambda *a, **k: release.wait(timeout=20))
+    monkeypatch.delenv("CONTRACTLENS_BLOCKING_STARTUP", raising=False)
+    server.state.is_loaded, server.state.load_error = False, None
+    try:
+        with TestClient(server.app) as c:  # runs the lifespan; must not block on the load
+            body = c.get("/api/health").json()
+            assert body["status"] == "loading"
+            assert c.get("/api/health").status_code == 200
+            release.set()
+    finally:
+        release.set()
+        server.state.loading = False
+
+
+def test_failed_corpus_load_is_reported_not_fatal(monkeypatch):
+    from fastapi.testclient import TestClient
+    from src.api import server
+
+    def boom(*a, **k):
+        raise OSError("disk unreadable")
+
+    monkeypatch.setattr(server, "load_corpus_state", boom)
+    monkeypatch.delenv("CONTRACTLENS_BLOCKING_STARTUP", raising=False)
+    server.state.is_loaded, server.state.load_error = False, None
+    try:
+        with TestClient(server.app) as c:
+            for _ in range(50):
+                if server.state.load_error:
+                    break
+                threading_wait(0.05)
+            r = c.get("/api/health")
+            assert r.status_code == 503 and "disk unreadable" in r.json()["problems"][0]
+    finally:
+        server.state.load_error, server.state.loading = None, False
+
+
+def threading_wait(seconds):
+    import threading
+    threading.Event().wait(seconds)
+
+
 def neural_dense_stub_llm():
     from src.rag.generator import FakeLLMProvider
     return FakeLLMProvider()

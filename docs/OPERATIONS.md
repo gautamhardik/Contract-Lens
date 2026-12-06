@@ -54,6 +54,10 @@ Startup is dominated by PDF parsing. The Docker image pre-parses the built-in co
 3. Add the question with its gold answer to `experiments/evaluation/benchmark_dataset.py` and re-run the gate.
 
 ### Rotating API keys
+Keys are written `key:role`; a key without `:admin` is a viewer key. For a public demo, set `CONTRACTLENS_ANON_ROLE=viewer` with at least one admin key: anyone can read and ask questions, only the admin key can upload, delete or clear. Production without any keys starts read-only and `/api/health` lists a warning.
+
+The corpus loads in the background: `/api/health` answers `"status": "loading"` (HTTP 200) within seconds of start. Without the build-time parse cache (an image built by a host's own Dockerfile) the load takes about 6 minutes on 0.5 CPU and peaks near 300 MiB (measured 2026-12-06).
+
 Add the new key to `CONTRACTLENS_API_KEYS`, deploy, move clients, then remove the old key. Keys are compared in constant time and never logged (logs show a fingerprint `key_xxxxxxxxxxxx`).
 
 ## Release checklist
