@@ -202,10 +202,10 @@ class JsonLogFormatter(logging.Formatter):
 
 
 def configure_logging() -> None:
-    import os
-    level = os.environ.get("CONTRACTLENS_LOG_LEVEL", "INFO").upper()
+    from src.env import env
+    level = env("CONTRACTLENS_LOG_LEVEL", "INFO").upper()
     root = logging.getLogger()
-    if os.environ.get("CONTRACTLENS_LOG_FORMAT", "json").lower() == "json":
+    if env("CONTRACTLENS_LOG_FORMAT", "json").lower() == "json":
         handler = logging.StreamHandler()
         handler.setFormatter(JsonLogFormatter())
         root.handlers = [handler]

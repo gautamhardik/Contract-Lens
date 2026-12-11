@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+from src.env import env
 from src.ingestion.reconstructor import StructuralReconstructor
 from src.ingestion.extractor import ContractIntelligenceExtractor
 from src.ingestion.obligation_extractor import ObligationExtractor
@@ -31,19 +32,19 @@ PARSER_CACHE_VERSION = "1"
 
 
 def data_dir() -> Path:
-    return Path(os.environ.get("CONTRACTLENS_DATA_DIR", "Data"))
+    return Path(env("CONTRACTLENS_DATA_DIR", "Data"))
 
 
 def raw_dir() -> Path:
-    return Path(os.environ.get("CONTRACTLENS_RAW_DIR", str(data_dir() / "raw")))
+    return Path(env("CONTRACTLENS_RAW_DIR", str(data_dir() / "raw")))
 
 
 def uploads_dir() -> Path:
-    return Path(os.environ.get("CONTRACTLENS_UPLOADS_DIR", str(data_dir() / "uploads")))
+    return Path(env("CONTRACTLENS_UPLOADS_DIR", str(data_dir() / "uploads")))
 
 
 def cache_dir() -> Path:
-    return Path(os.environ.get("CONTRACTLENS_CACHE_DIR", str(data_dir() / "cache")))
+    return Path(env("CONTRACTLENS_CACHE_DIR", str(data_dir() / "cache")))
 
 
 def state_dir() -> Path:

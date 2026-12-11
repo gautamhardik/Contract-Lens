@@ -20,6 +20,8 @@ from __future__ import annotations
 import hashlib
 import hmac
 import os
+
+from src.env import env, env_int
 import threading
 import time
 from collections import deque
@@ -81,7 +83,7 @@ def check_production_auth() -> Optional[str]:
 
 
 def _anon_role() -> str:
-    role = os.environ.get("CONTRACTLENS_ANON_ROLE", "viewer").strip().lower()
+    role = env("CONTRACTLENS_ANON_ROLE", "viewer").lower()
     return role if role in ROLE_RANK else "viewer"
 
 
@@ -112,7 +114,7 @@ class RateLimiter:
             return True
 
 
-rate_limiter = RateLimiter(requests_per_minute=int(os.environ.get("CONTRACTLENS_RATE_LIMIT", "120")))
+rate_limiter = RateLimiter(requests_per_minute=env_int("CONTRACTLENS_RATE_LIMIT", 120))
 
 
 def authenticate(

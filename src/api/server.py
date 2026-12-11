@@ -13,6 +13,8 @@ load_dotenv()
 import os
 import json
 import logging
+
+from src.env import env
 import threading
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -144,7 +146,7 @@ app.add_middleware(GZipMiddleware, minimum_size=1000)
 app.add_middleware(SecurityHeadersMiddleware)
 
 # Enable CORS for the local Vite React development server
-_cors_origins = [o.strip() for o in os.environ.get(
+_cors_origins = [o.strip() for o in env(
     "CONTRACTLENS_CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173"
 ).split(",") if o.strip()]
 app.add_middleware(
@@ -213,7 +215,7 @@ def _rebuild_corpus_indices() -> None:
     bm25 = BM25Retriever(all_chunks)
     dense = None
     warming = False
-    if os.environ.get("NVIDIA_API_KEY") and os.environ.get("CONTRACTLENS_DENSE", "nvidia").lower() == "nvidia":
+    if env("NVIDIA_API_KEY") and env("CONTRACTLENS_DENSE", "nvidia").lower() == "nvidia":
         try:
             from src.retrieval.neural_dense import NvidiaEmbeddingRetriever
             dense = NvidiaEmbeddingRetriever()
@@ -257,7 +259,7 @@ def _rebuild_corpus_indices() -> None:
 
     from src.agent.llm_planner import LLMToolPlanner, HybridPlanner
     from src.agent.planner import DeterministicPlanner
-    if getattr(llm_provider, "is_live", True) and os.environ.get("CONTRACTLENS_LLM_PLANNER", "hybrid").lower() != "off":
+    if getattr(llm_provider, "is_live", True) and env("CONTRACTLENS_LLM_PLANNER", "hybrid").lower() != "off":
         planner = HybridPlanner(LLMToolPlanner(llm_provider=llm_provider))
     else:
         planner = DeterministicPlanner()

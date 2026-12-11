@@ -15,6 +15,8 @@ import hashlib
 import json
 import logging
 import os
+
+from src.env import env
 import time
 import urllib.error
 import urllib.request
@@ -40,7 +42,7 @@ class NvidiaEmbeddingRetriever(BaseDenseRetriever):
     def __init__(self, api_key: Optional[str] = None, model: Optional[str] = None,
                  cache_dir: Optional[Path] = None, batch_size: int = 32, timeout: float = 60.0):
         self.api_key = api_key or os.environ.get("NVIDIA_API_KEY", "")
-        self.model = model or os.environ.get("NVIDIA_EMBED_MODEL", DEFAULT_EMBED_MODEL)
+        self.model = model or env("NVIDIA_EMBED_MODEL", DEFAULT_EMBED_MODEL)
         from src.api.corpus_store import cache_dir as _cache_dir, state_dir, uploads_dir
         self.cache_dir = Path(cache_dir or _cache_dir())
         # With uploads present, vectors are also kept next to them: that directory is the

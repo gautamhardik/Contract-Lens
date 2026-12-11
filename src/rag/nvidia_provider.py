@@ -18,6 +18,8 @@ from __future__ import annotations
 import json
 import logging
 import os
+
+from src.env import env, env_float, env_int
 import re
 import threading
 import time
@@ -109,12 +111,12 @@ class NvidiaNIMProvider(BaseLLMProvider):
         self.fallback_models = [c.strip() for c in candidates if c.strip() and c.strip() != self.model_name]
         # NVIDIA_THINKING=off sends chat_template_kwargs.enable_thinking=false: the model
         # answers without hidden reasoning (several times faster; measure accuracy first).
-        self.thinking = os.environ.get("NVIDIA_THINKING", "on").strip().lower() not in ("off", "false", "0", "no")
+        self.thinking = env("NVIDIA_THINKING", "on").lower() not in ("off", "false", "0", "no")
         self._kwargs_rejected = False
         self.failover_reason: Optional[str] = None
         self._switch_lock = threading.Lock()
-        self.timeout_seconds = float(timeout_seconds or os.environ.get("NVIDIA_TIMEOUT_SECONDS", "45"))
-        self.max_tokens = int(max_tokens or os.environ.get("NVIDIA_MAX_TOKENS", "1500"))
+        self.timeout_seconds = float(timeout_seconds or env_float("NVIDIA_TIMEOUT_SECONDS", 45.0))
+        self.max_tokens = int(max_tokens or env_int("NVIDIA_MAX_TOKENS", 1500))
         self.max_retries = max(1, max_retries)
 
     @property
