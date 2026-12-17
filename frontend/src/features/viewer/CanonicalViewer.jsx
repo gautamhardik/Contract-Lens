@@ -54,7 +54,10 @@ export default function CanonicalViewer({
   }
 
   const { document: doc, intelligence: intel } = contractDetail;
-  const isAmendment = (doc.filename.toLowerCase().includes('amend') || doc.filename.toLowerCase().includes('access')) && !!intel?.amendment_facts;
+  // Same rule as the backend (src/catalog/doc_resolver.py): an "Amended and Restated"
+  // agreement is a base agreement, not an amendment.
+  const typeText = `${doc.filename} ${intel?.contract_type?.normalized_value || ''}`;
+  const isAmendment = /\b(amendment|amending|addendum)\b/i.test(typeText) && !/amended\s*(and|&)\s*restated/i.test(typeText);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', maxWidth: '1100px', margin: '0 auto', width: '100%' }}>

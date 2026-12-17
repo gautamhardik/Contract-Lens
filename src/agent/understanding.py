@@ -158,7 +158,8 @@ class ContractRoleOntology:
         "each party": CanonicalRole.MUTUAL,
     }
 
-    # Optional test overrides for benchmark testing
+    # Test-only overrides, used when analyze_query/route_query get no catalog (the
+    # server always passes one). Never set outside tests.
     _TEST_ROLE_PROVENANCE: Dict[str, Dict[CanonicalRole, List[str]]] = {}
     _TEST_DOCUMENTS: Dict[str, Any] = {}
 
@@ -265,9 +266,8 @@ class ContractQueryUnderstander:
                     # Dynamically generate a descriptive filename from parties and roles
                     p_names = list(p_set)
                     party_slug = "-".join([p.split(",")[0].strip() for p in p_names[:2]]) if p_names else did
-                    is_amend = any(r in (CanonicalRole.SERVICE_PROVIDER, CanonicalRole.CUSTOMER) for r in role_map.keys()) and "02" in did
-                    suffix = "Amendment.pdf" if is_amend else "Agreement.pdf"
-                    fname = f"{party_slug} {suffix}".strip()
+                    # Tests that need an amendment declare it in _TEST_DOCUMENTS.
+                    fname = f"{party_slug} Agreement.pdf".strip()
                     mock_docs[did] = CanonicalDocument(
                         document_id=did,
                         filename=fname,
@@ -306,8 +306,8 @@ class ContractQueryUnderstander:
         entities = cls._extract_entities(raw_query, catalog)
 
         # (A former "cross-contract distractor" rule refused any question that named a
-        # party also found in another contract, e.g. "Access" in both the Access MSA and
-        # an ACCESS software licence. It blocked legitimate questions before retrieval;
+        # party also found in another contract, e.g. "Northwind" in both a Northwind MSA and
+        # a NORTHWIND software licence. It blocked legitimate questions before retrieval;
         # grounded answering now decides whether the target contract supports an answer.)
 
         # 3. Extract Role Candidates & Resolve Against Contract
@@ -356,7 +356,7 @@ class ContractQueryUnderstander:
         if not catalog or not hasattr(catalog, "documents"):
             return None
 
-        # 1. Match by exact document ID mention (e.g. "doc_01")
+        # 1. Match by exact document ID mention (e.g. doc_01)
         for did in catalog.documents.keys():
             if did.lower() in q_lower:
                 return did
@@ -392,7 +392,7 @@ class ContractQueryUnderstander:
                 base = re.sub(r'[\,\s]+(?:Inc|LLC|Corp|Corporation|Co|Ltd|N\.A\.)\.?$', '', party_name, flags=re.IGNORECASE).strip()
                 if base and base != party_name:
                     variants.append(base)
-                # If party has multiple words, add first distinctive name part (e.g. "E*TRADE" from "E*TRADE Financial")
+                # If party has multiple words, add first distinctive name part (e.g. "Contoso" from "Contoso Financial")
                 toks = [t for t in re.split(r'[\s,]', party_name) if t and t.lower() not in ["the", "inc", "llc", "corp", "co", "ltd", "company", "financial", "corporation"]]
                 if toks and toks[0] not in variants:
                     variants.append(toks[0])

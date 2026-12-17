@@ -227,7 +227,7 @@ def test_retrieval_evaluation_metrics():
     assert summary.mrr == 1.0
     assert summary.evidence_containment_rate == 1.0
     assert summary.provenance_correctness_rate == 1.0
-    assert summary.unanswerable_safe_rate == 1.0
+    assert summary.unanswerable_safe_rate is None  # retrieval alone cannot measure answer safety
 
 
 def test_flashrank_reranker_provenance_and_scoring():

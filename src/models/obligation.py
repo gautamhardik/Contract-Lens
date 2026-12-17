@@ -67,7 +67,9 @@ class TemporalConstraint(BaseModel):
     temporal_type: TemporalType
     raw_expression: str
     offset_days: Optional[int] = None
-    offset_months: Optional[int] = None
+    offset_months: Optional[int] = None  # calendar months (years are stored as 12 * years)
+    offset_direction: str = "after"      # "after" or "before" the anchor ("30 days prior to expiry")
+    business_days: bool = False          # offset_days counts business days (weekends skipped)
     anchor_event: Optional[str] = None  # E.g., "invoice_received", "breach_discovered", "effective_date"
     anchor_date: Optional[str] = None   # ISO format YYYY-MM-DD if explicitly provided/known
     calculated_date: Optional[str] = None  # Populated ONLY when anchor_date is available

@@ -51,8 +51,16 @@ class SearchEvidenceArgs(BaseModel):
     filter_doc_ids: Optional[List[str]] = None
 
 
+# The query types QueryContractGraphTool handles (also what the LLM planner may propose).
+GRAPH_QUERY_TYPES = (
+    "contracts_for_party", "parties_for_contract", "contracts_with_payment_term",
+    "contracts_with_renewal", "contracts_with_termination_notice", "amendments_for_contract",
+    "obligations_for_party", "get_contract",
+)
+
+
 class QueryGraphArgs(BaseModel):
-    query_type: str  # e.g. "contracts_for_party", "contracts_with_payment_term", "contracts_with_renewal", "contracts_with_termination_notice", "amendments_for_contract", "parties_for_contract"
+    query_type: str  # one of GRAPH_QUERY_TYPES
     param: Optional[str] = None
 
 
@@ -84,6 +92,16 @@ class BuildGroundedAnswerArgs(BaseModel):
     query: str
     evidence_bundle: Optional[EvidenceBundle] = None
     graph_results: Optional[List[QueryResultItem]] = None
+
+
+def _same_document(ref: str, document_id: str, filename: str) -> bool:
+    """A document reference is its id or its full filename (case-insensitive, ".pdf"
+    optional). Substrings no longer count: "1" or "a" matched an arbitrary contract."""
+    r = (ref or "").strip().lower()
+    if not r:
+        return False
+    name = (filename or "").lower()
+    return r == (document_id or "").lower() or r == name or (r + ".pdf") == name
 
 
 # ==============================================================================
@@ -301,7 +319,7 @@ class GetContractDetailsTool(AgentTool):
         if not intel:
             # Check by filename substring
             for k, v in self.intel_map.items():
-                if did.lower() in v.filename.lower() or did.lower() in k.lower():
+                if _same_document(did, k, v.filename):
                     intel = v
                     break
 
@@ -387,7 +405,7 @@ class GetContractObligationsTool(AgentTool):
         matched = self.obligations
         if args.document_id:
             did = args.document_id.lower().strip()
-            matched = [o for o in matched if o.evidence.document_id.lower() == did or did in o.evidence.filename.lower()]
+            matched = [o for o in matched if _same_document(did, o.evidence.document_id, o.evidence.filename)]
 
         if args.party_name:
             p_lower = args.party_name.lower().strip()
@@ -506,7 +524,7 @@ class GetContractTimelineTool(AgentTool):
 
         matched = self.events
         if args.document_id:
-            matched = [e for e in matched if e.evidence.document_id == args.document_id or args.document_id.lower() in e.evidence.filename.lower()]
+            matched = [e for e in matched if _same_document(args.document_id, e.evidence.document_id, e.evidence.filename)]
 
         if args.event_type:
             et = args.event_type.lower().strip()
@@ -770,7 +788,7 @@ class CompareDocumentsTool(AgentTool):
             gov = intel.governing_law.normalized_value if intel.governing_law.is_found else "—"
 
             # Resolve payment terms
-            pay = intel.payment_terms.raw_value if intel.payment_terms.is_found else "—"
+            pay = intel.payment_terms.raw_value if (intel.payment_terms and intel.payment_terms.is_found) else "—"
 
             # Resolve effective date
             eff = intel.effective_date.normalized_value if intel.effective_date.is_found else "—"
@@ -929,7 +947,8 @@ class BuildGroundedAnswerTool(AgentTool):
         from src.rag.generator import definitional_term
         from src.rag.verifier import decide_grounding_status
         status, is_insufficient = decide_grounding_status(
-            raw_answer, report, is_definition=definitional_term(args.query) is not None
+            raw_answer, report, is_definition=definitional_term(args.query) is not None,
+            cited_text=" ".join(c.snippet or "" for c in active_citations),
         )
 
         grounded_answer = GroundedAnswer(
@@ -1046,3 +1065,16 @@ class ToolRegistry:
                 latency_ms=(time.perf_counter() - t0) * 1000.0,
                 error_message=f"{type(e).__name__} in tool '{call.tool_name}'",
             )
+
+
+# Tools the LLM planner may propose, with the argument models the executor validates.
+# The planner's prompt is generated from this table, so it cannot advertise a tool or
+# an argument the registry does not have.
+PLANNER_TOOLS = {
+    "search_contract_evidence": ("Search contract text for clauses, definitions, numbers or terms.", SearchEvidenceArgs),
+    "get_contract_details": ("Structured metadata of one contract: parties, governing law, payment terms, dates.", GetContractDetailsArgs),
+    "get_contract_obligations": ("Extracted obligations, optionally for one contract and one party or role.", GetObligationsArgs),
+    "get_contract_timeline": ("Lifecycle milestones: effective and expiration dates, renewal and notice deadlines.", GetTimelineArgs),
+    "get_contract_amendments": ("Amendment modifications and the agreement they amend.", GetAmendmentsArgs),
+    "query_contract_graph": ("Cross-contract relationships. query_type is one of: " + ", ".join(GRAPH_QUERY_TYPES) + ".", QueryGraphArgs),
+}

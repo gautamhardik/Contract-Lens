@@ -16,6 +16,7 @@ from typing import List, Dict, Any, Optional, Tuple, Set
 from pydantic import BaseModel, Field
 
 from src.models.chunk import RetrievalChunk
+# Research tool: needs the experiments/ package; not imported by the application.
 from experiments.evaluation.benchmark_schema import BenchmarkQuestion, QuestionCategory
 
 
@@ -60,7 +61,7 @@ class BenchmarkSummary(BaseModel):
     avg_latency_ms: float
     
     # Unanswerable Metrics
-    unanswerable_safe_rate: float  # Percentage where no false-positive gold evidence was claimed
+    unanswerable_safe_rate: Optional[float] = None  # not measurable from retrieval alone (see scripts/evaluate.py)
     
     # Category Breakdown: {category: {recall@5: ..., mrr: ..., count: ...}}
     category_metrics: Dict[str, Dict[str, float]]
@@ -150,7 +151,7 @@ def evaluate_retrieval_strategy(
             if not retrieved:
                 failure_type = "empty_retrieval"
             else:
-                failure_type = "semantic_lexical_mismatch"
+                failure_type = "gold_evidence_not_retrieved"  # cause not diagnosed here
         elif not q.is_answerable:
             failure_type = "unanswerable_query"
 
@@ -190,9 +191,10 @@ def evaluate_retrieval_strategy(
     provenance_correctness = sum(1 for r in answerable_res if r.provenance_correct) / ans_count
     avg_latency = sum(r.latency_ms for r in question_results) / (len(question_results) or 1)
 
-    # Unanswerable safe rate: questions where retrieval appropriately produced zero false claims
-    unans_count = len(unanswerable_res) or 1
-    unans_safe_rate = 1.0  # By definition, unanswerable queries in retrieval are audited for not hallucinating gold requirements
+    # Retrieval alone produces no answer, so whether an unanswerable question was handled
+    # safely cannot be measured here (this used to be hardcoded to 1.0). Measure it
+    # end-to-end through the API with scripts/evaluate.py instead.
+    unans_safe_rate = None
 
     # Category breakdown
     category_metrics: Dict[str, Dict[str, float]] = {}
@@ -222,7 +224,7 @@ def evaluate_retrieval_strategy(
         evidence_containment_rate=round(evidence_containment, 4),
         provenance_correctness_rate=round(provenance_correctness, 4),
         avg_latency_ms=round(avg_latency, 2),
-        unanswerable_safe_rate=round(unans_safe_rate, 4),
+        unanswerable_safe_rate=unans_safe_rate,
         category_metrics=category_metrics,
         question_results=question_results,
     )

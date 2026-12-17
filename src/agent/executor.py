@@ -89,6 +89,7 @@ class AgentExecutor:
 
         calls_executed = 0
         step_number = 1
+        tool_failures: List[Dict[str, Any]] = []  # reported in the response metadata
 
         for call in plan_calls:
             # Generate human-readable action label
@@ -135,6 +136,9 @@ class AgentExecutor:
             # Execute tool safely
             res: ToolResult = self.registry.execute_tool(call, context)
             calls_executed += 1
+            if res.status not in (ToolStatus.SUCCESS, ToolStatus.NO_RESULTS):
+                tool_failures.append({"tool": call.tool_name, "status": res.status.value,
+                                      "error": (res.error_message or "")[:200]})
 
             # Accumulate evidence and citations
             if res.evidence:
@@ -163,7 +167,9 @@ class AgentExecutor:
                     citations=cmp_citations,
                     trace=trace,
                     is_insufficient_evidence=False,
-                    metadata={"total_steps": len(steps), "comparison": True, "answer_mode": "structured"}
+                    metadata={"total_steps": len(steps), "comparison": True, "answer_mode": "structured",
+                          # Built from extracted fields; no claim in the table was checked.
+                          "answers_question_checked": False, "verified": False}
                 )
 
             # Check specific tool outputs
@@ -279,9 +285,23 @@ class AgentExecutor:
         final_grounded: Optional[GroundedAnswer] = ground_res.output if isinstance(ground_res.output, GroundedAnswer) else None
 
         if final_grounded:
+            answer_text = final_grounded.answer_text
+            withheld = False
+            # An LLM answer whose claims could not be checked against the cited clauses
+            # (or that the clauses contradict) is not shown as if it were an answer.
+            if final_grounded.answer_mode == "llm" and final_grounded.grounding_status in (
+                ClaimVerificationStatus.UNSUPPORTED, ClaimVerificationStatus.CONTRADICTED,
+            ):
+                withheld = True
+                answer_text = (
+                    "I could not verify an answer against the contract text, so none is shown. "
+                    "The closest clauses found are cited below for you to review."
+                    if final_grounded.citations else
+                    "I could not verify an answer against the contract text, so none is shown."
+                )
             return AgentResponse(
                 query=query,
-                answer=final_grounded.answer_text,
+                answer=answer_text,
                 grounding_status=final_grounded.grounding_status,
                 citations=final_grounded.citations,
                 trace=trace,
@@ -294,6 +314,12 @@ class AgentExecutor:
                     # the text is in the contract, but nothing checked that it answers
                     # the question. "supported" then only means "quoted accurately".
                     "answers_question_checked": final_grounded.answer_mode == "llm",
+                    # True only when a language model answered and every claim was checked
+                    # against a cited clause. Clients should show anything else as unverified.
+                    "verified": final_grounded.answer_mode == "llm"
+                                and final_grounded.grounding_status == ClaimVerificationStatus.SUPPORTED,
+                    "answer_withheld": withheld,
+                    "tool_failures": tool_failures,
                     **{k: v for k, v in (ground_res.metadata or {}).items() if k in ("provider", "llm_error", "generation_latency_ms")},
                 }
             )

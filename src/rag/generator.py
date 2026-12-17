@@ -74,7 +74,7 @@ class FakeLLMProvider(BaseLLMProvider):
 
         # General definitions: only for purely definitional questions such as
         # "What is an NDA?" or "Define force majeure" - never for questions about a
-        # specific contract ("What is the governing law of the Access MSA?").
+        # specific contract ("What is the governing law of the Northwind MSA?").
         q_text = user_prompt.split("USER QUESTION:")[-1].split("\n")[0].strip().lower() if "USER QUESTION:" in user_prompt else user_prompt.lower()
         term = definitional_term(q_text)
         if term and term in self.GENERAL_DEFINITIONS:

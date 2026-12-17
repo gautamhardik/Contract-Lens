@@ -16,6 +16,7 @@ Provides structured query APIs:
 CRITICAL INVARIANT: Every query result preserves source EvidenceReferences for auditability.
 """
 
+import re
 from typing import List, Dict, Any, Optional, Set, Union
 from pydantic import BaseModel, Field
 
@@ -126,7 +127,11 @@ class ContractGraphQueryEngine:
         for f in payment_facts:
             val_str = str(f.value).lower()
             raw_str = (f.raw_text or "").lower()
-            if pattern in val_str or pattern in raw_str:
+            if pattern.isdigit():  # "30" must not match "300" or "130"
+                hit = re.search(rf"(?<!\d){pattern}(?!\d)", val_str + " " + raw_str) is not None
+            else:
+                hit = pattern in val_str or pattern in raw_str
+            if hit:
                 c_node = self.graph.nodes.get(f.subject_id)
                 if c_node:
                     results.append(QueryResultItem(

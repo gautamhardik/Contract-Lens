@@ -6,7 +6,6 @@ from src.retrieval.chunking import (
 from src.retrieval.lexical import BM25Retriever
 from src.retrieval.dense import BaseDenseRetriever, LSADenseRetriever
 from src.retrieval.fusion import HybridRRFRetriever
-from src.retrieval.evaluation import evaluate_retrieval_strategy, BenchmarkSummary, QuestionRetrievalResult
 
 from src.retrieval.reranker import BaseReranker, FlashRankReranker
 from src.retrieval.adaptive import (
@@ -27,9 +26,6 @@ __all__ = [
     "HybridRRFRetriever",
     "BaseReranker",
     "FlashRankReranker",
-    "evaluate_retrieval_strategy",
-    "BenchmarkSummary",
-    "QuestionRetrievalResult",
     "RetrievalQuery",
     "RetrievalDifficulty",
     "DifficultySignals",

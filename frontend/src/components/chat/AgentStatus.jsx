@@ -12,10 +12,16 @@ export default function AgentStatus({ state = 'investigating' }) {
         return { text: 'Resolving contractual commitments & temporal anchors...', icon: Layers, color: 'var(--signal-warning)' };
       case 'verifying':
         return { text: 'Verifying evidence boundaries & coordinate bounding boxes...', icon: ShieldCheck, color: 'var(--signal-success)' };
+      case 'planning':
+        return { text: 'Planning tool calls...', icon: Sparkles, color: 'var(--accent-terracotta)' };
+      case 'verified':
+        return { text: 'Claims verified against cited clauses', icon: ShieldCheck, color: 'var(--signal-success)' };
+      case 'unverified':
+        return { text: 'Answer not verified against cited clauses', icon: ShieldCheck, color: 'var(--signal-warning)' };
       case 'investigating':
         return { text: 'Investigating canonical contract evidence...', icon: Search, color: 'var(--accent-terracotta)' };
       default:
-        // Handle dynamic tool action labels (e.g. "Searching Foxconn agreement evidence...")
+        // Handle dynamic tool action labels (e.g. "Searching termination clause evidence...")
         return { text: state, icon: Search, color: 'var(--accent-terracotta)' };
     }
   };

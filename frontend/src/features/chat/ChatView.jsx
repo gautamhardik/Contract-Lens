@@ -8,125 +8,7 @@ import AgentTraceTimeline from '../../components/chat/AgentTraceTimeline';
 import EvidencePanel from '../../components/evidence/EvidencePanel';
 import AmendmentIntelligenceCard from '../../components/amendments/AmendmentIntelligenceCard';
 import ContractUploadZone from '../../components/chat/ContractUploadZone';
-
-/**
- * Lightweight markdown renderer for agent answers.
- * Handles: tables, **bold**, *italic*, bullet lists, plain paragraphs.
- */
-function renderMarkdown(text) {
-  if (!text) return null;
-  const lines = text.split('\n');
-  const elements = [];
-  let i = 0;
-
-  while (i < lines.length) {
-    const line = lines[i];
-
-    // Detect markdown table block (line starts with |)
-    if (line.trim().startsWith('|')) {
-      const tableLines = [];
-      while (i < lines.length && lines[i].trim().startsWith('|')) {
-        tableLines.push(lines[i]);
-        i++;
-      }
-      if (tableLines.length >= 2) {
-        const headerCells = tableLines[0].split('|').filter((_, ci) => ci > 0 && ci < tableLines[0].split('|').length - 1);
-        const bodyRows = tableLines.slice(2); // skip header + separator
-        elements.push(
-          <div key={`tbl-${i}`} style={{ overflowX: 'auto', margin: '10px 0' }}>
-            <table style={{
-              width: '100%',
-              borderCollapse: 'collapse',
-              fontSize: '0.8rem',
-              fontFamily: 'var(--font-sans)',
-            }}>
-              <thead>
-                <tr>
-                  {headerCells.map((h, hi) => (
-                    <th key={hi} style={{
-                      padding: '7px 12px',
-                      background: 'var(--bg-surface-elevated)',
-                      border: '1px solid var(--border-medium)',
-                      color: 'var(--text-secondary)',
-                      fontWeight: 600,
-                      fontSize: '0.72rem',
-                      textAlign: 'left',
-                      whiteSpace: 'nowrap',
-                    }}>{h.trim()}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {bodyRows.map((row, ri) => {
-                  const cells = row.split('|').filter((_, ci) => ci > 0 && ci < row.split('|').length - 1);
-                  const isDiffRow = cells[0] && cells[0].includes('⬅ differs');
-                  return (
-                    <tr key={ri} style={{ background: isDiffRow ? 'rgba(209, 110, 75, 0.06)' : 'transparent' }}>
-                      {cells.map((cell, ci) => (
-                        <td key={ci} style={{
-                          padding: '6px 12px',
-                          border: '1px solid var(--border-subtle)',
-                          color: 'var(--text-primary)',
-                          verticalAlign: 'top',
-                        }} dangerouslySetInnerHTML={{ __html: cell.trim()
-                          .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
-                          .replace(/\*(.*?)\*/g, '<em>$1</em>')
-                        }} />
-                      ))}
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        );
-        continue;
-      }
-    }
-
-    // Bullet list item
-    if (line.trim().startsWith('- ') || line.trim().startsWith('* ')) {
-      const items = [];
-      while (i < lines.length && (lines[i].trim().startsWith('- ') || lines[i].trim().startsWith('* '))) {
-        items.push(lines[i].trim().slice(2));
-        i++;
-      }
-      elements.push(
-        <ul key={`ul-${i}`} style={{ margin: '4px 0 4px 16px', padding: 0, listStyle: 'disc' }}>
-          {items.map((item, ii) => (
-            <li key={ii} style={{ color: 'var(--text-primary)', fontSize: '0.85rem', marginBottom: '2px' }}
-              dangerouslySetInnerHTML={{ __html: item
-                .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
-                .replace(/\*(.*?)\*/g, '<em>$1</em>')
-              }}
-            />
-          ))}
-        </ul>
-      );
-      continue;
-    }
-
-    // Empty line → spacer
-    if (line.trim() === '') {
-      elements.push(<div key={`sp-${i}`} style={{ height: '6px' }} />);
-      i++;
-      continue;
-    }
-
-    // Regular paragraph with inline bold/italic
-    elements.push(
-      <p key={`p-${i}`} style={{ margin: '2px 0', fontSize: '0.85rem', color: 'var(--text-primary)', lineHeight: 1.65 }}
-        dangerouslySetInnerHTML={{ __html: line
-          .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
-          .replace(/\*(.*?)\*/g, '<em>$1</em>')
-        }}
-      />
-    );
-    i++;
-  }
-
-  return <>{elements}</>;
-}
+import { renderMarkdown } from './renderMarkdown';
 
 export default function ChatView({
   chatHistory,
@@ -317,10 +199,17 @@ export default function ChatView({
                             // so they must not be shown as "verified".
                             const extractive = msg.answer_mode === 'fallback' || msg.answer_mode === 'offline';
                             const quotedOnly = extractive && (s === 'supported' || s === 'partially_supported');
-                            const tone = quotedOnly ? 'warning' : s === 'supported' ? 'success'
-                              : (s === 'partially_supported' || s === 'general_knowledge' || s === 'insufficient_evidence') ? 'warning'
+                            // Comparison tables are assembled from extracted fields; nothing in them was checked.
+                            const structured = msg.answer_mode === 'structured';
+                            // "Verified" only when the server says so (LLM answer, every claim checked).
+                            const verified = s === 'supported' && msg.verified === true;
+                            const tone = verified ? 'success'
+                              : (quotedOnly || structured || s === 'supported' || s === 'partially_supported' || s === 'general_knowledge' || s === 'insufficient_evidence') ? 'warning'
                               : 'danger';
-                            const label = quotedOnly ? 'Quoted from contract · relevance not checked' : {
+                            const label = quotedOnly ? 'Quoted from contract · relevance not checked'
+                              : structured ? 'Built from extracted fields · not verified'
+                              : (s === 'supported' && !verified) ? 'Not verified'
+                              : {
                               supported: 'Verified against cited clauses',
                               partially_supported: 'Partly verified',
                               insufficient_evidence: 'Not found in contracts',
@@ -368,7 +257,7 @@ export default function ChatView({
                       {msg.citations && msg.citations.length > 0 && (
                         <div style={{ marginTop: '8px', paddingTop: '10px', borderTop: '1px solid var(--border-subtle)' }}>
                           <div style={{ fontSize: '0.72rem', fontFamily: 'var(--font-mono)', color: 'var(--text-muted)', marginBottom: '6px', textTransform: 'uppercase' }}>
-                            Verified Evidence ({msg.citations.length})
+                            Cited Evidence ({msg.citations.length})
                           </div>
                           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
                             {msg.citations.map((cit, cIdx) => (

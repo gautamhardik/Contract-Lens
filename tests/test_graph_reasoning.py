@@ -81,6 +81,15 @@ def _make_dummy_evidence(doc_id: str, filename: str, page: int = 1, block_id: st
     )
 
 
+
+def _shared_parties(doc_id: str, filename: str) -> list:
+    """An amendment and its parent agreement name the same parties."""
+    ev = _make_dummy_evidence(doc_id, filename)
+    return [
+        ContractParty(name="Northwind Traders, Inc.", role="Provider", raw_text="Northwind Traders, Inc.", evidence=ev),
+        ContractParty(name="Contoso Corporation", role="Customer", raw_text="Contoso Corporation", evidence=ev),
+    ]
+
 def _make_dummy_intel(
     doc_id: str,
     filename: str,
@@ -228,11 +237,11 @@ def test_14_cross_contract_payment_query():
 
 
 def test_15_amendment_query():
-    parent_doc = _make_dummy_doc("doc_03", "Access-E-TRADE-MSA.pdf")
-    amend_doc = _make_dummy_doc("doc_02", "Access-E-TRADE-Amendment.pdf")
+    parent_doc = _make_dummy_doc("doc_03", "Northwind-Contoso-MSA.pdf")
+    amend_doc = _make_dummy_doc("doc_02", "Northwind-Contoso-Amendment.pdf")
 
-    parent_intel = _make_dummy_intel("doc_03", "Access-E-TRADE-MSA.pdf")
-    amend_intel = _make_dummy_intel("doc_02", "Access-E-TRADE-Amendment.pdf", contract_type="Amendment")
+    parent_intel = _make_dummy_intel("doc_03", "Northwind-Contoso-MSA.pdf", parties=_shared_parties("doc_03", "Northwind-Contoso-MSA.pdf"))
+    amend_intel = _make_dummy_intel("doc_02", "Northwind-Contoso-Amendment.pdf", parties=_shared_parties("doc_02", "Northwind-Contoso-Amendment.pdf"), contract_type="Amendment")
 
     graph = KnowledgeGraphBuilder.build_graph([parent_doc, amend_doc], [parent_intel, amend_intel])
     engine = ContractGraphQueryEngine(graph)
@@ -240,7 +249,7 @@ def test_15_amendment_query():
     # Query amendments for parent
     res = engine.get_amendments_for_contract("doc_03")
     assert len(res) == 1
-    assert res[0].matched_value == "Access-E-TRADE-Amendment.pdf"
+    assert res[0].matched_value == "Northwind-Contoso-Amendment.pdf"
 
     # Query parent amended by child
     amend_edges = [e for e in graph.edges.values() if e.relationship == EdgeType.AMENDS]
@@ -271,20 +280,20 @@ def test_16_evidence_returned_with_graph_result():
 
 
 def test_17_conflicting_parent_amendment_facts_not_silently_merged():
-    parent_doc = _make_dummy_doc("doc_03", "Access-E-TRADE-MSA.pdf")
-    amend_doc = _make_dummy_doc("doc_02", "Access-E-TRADE-Amendment.pdf")
+    parent_doc = _make_dummy_doc("doc_03", "Northwind-Contoso-MSA.pdf")
+    amend_doc = _make_dummy_doc("doc_02", "Northwind-Contoso-Amendment.pdf")
 
-    ev_parent = _make_dummy_evidence("doc_03", "Access-E-TRADE-MSA.pdf")
+    ev_parent = _make_dummy_evidence("doc_03", "Northwind-Contoso-MSA.pdf")
     parent_intel = _make_dummy_intel(
         "doc_03",
-        "Access-E-TRADE-MSA.pdf",
+        "Northwind-Contoso-MSA.pdf", parties=_shared_parties("doc_03", "Northwind-Contoso-MSA.pdf"),
         payment_terms=PaymentTerms(payment_type="Net 30", payment_days=30, raw_text="Net 30 days", evidence=ev_parent),
     )
 
-    ev_amend = _make_dummy_evidence("doc_02", "Access-E-TRADE-Amendment.pdf")
+    ev_amend = _make_dummy_evidence("doc_02", "Northwind-Contoso-Amendment.pdf")
     amend_intel = _make_dummy_intel(
         "doc_02",
-        "Access-E-TRADE-Amendment.pdf",
+        "Northwind-Contoso-Amendment.pdf", parties=_shared_parties("doc_02", "Northwind-Contoso-Amendment.pdf"),
         contract_type="Amendment",
         amendment_facts=[
             AmendmentFact(

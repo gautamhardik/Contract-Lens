@@ -43,8 +43,9 @@ def test_upload_rejects_missing_magic_bytes(client):
     assert "magic bytes" in resp.json()["detail"].lower()
 
 
-def test_upload_rejects_scanned_image_pdf_requiring_ocr(client):
-    """Ensure upload detects scanned/image-only PDFs lacking extractable text and flags OCR requirement."""
+def test_upload_rejects_scanned_image_pdf_requiring_ocr(client, monkeypatch):
+    """With no OCR service configured, a scanned/image-only PDF is rejected with a clear message."""
+    monkeypatch.setenv("OCR_PROVIDER", "none")
     # Create an in-memory PDF with 2 blank pages (zero extractable text)
     doc = fitz.open()
     doc.new_page()
@@ -57,7 +58,8 @@ def test_upload_rejects_scanned_image_pdf_requiring_ocr(client):
         files={"file": ("scanned_mock.pdf", pdf_bytes, "application/pdf")}
     )
     assert resp.status_code == 422
-    assert "requires ocr" in resp.json()["detail"].lower()
+    detail = resp.json()["detail"].lower()
+    assert "scanned" in detail and "ocr" in detail
 
 
 # ==============================================================================

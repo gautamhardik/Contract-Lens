@@ -4,6 +4,7 @@ import {
   MessageSquare, Plus, Search, Sun, Moon, RotateCcw, Trash2
 } from 'lucide-react';
 
+import { createSseParser } from './services/sse';
 import { API_BASE, apiFetch } from './config/api';
 import ErrorBoundary from './components/common/ErrorBoundary';
 import AmbientField from './components/spatial/AmbientField';
@@ -88,6 +89,8 @@ export default function App() {
         content: msg.content,
         citations: msg.citations || [],
         grounding_status: msg.grounding_status,
+        answer_mode: msg.answer_mode || null,
+        verified: Boolean(msg.verified),
         timestamp: msg.timestamp,
         // Do NOT persist trace / structured_diff — too large
       }));
@@ -231,30 +234,32 @@ export default function App() {
 
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
-      let buffer = '';
       let fullAnswer = '';
+      let finished = false;
+      const failLastBubble = (message) => {
+        setChatHistory(prev => {
+          const updated = [...prev];
+          if (updated.length > 0) {
+            updated[updated.length - 1] = {
+              ...updated[updated.length - 1],
+              content: message,
+              citations: [],
+              grounding_status: 'ERROR',
+            };
+          }
+          return updated;
+        });
+      };
 
+      const parser = createSseParser();
       while (true) {
         const { done, value } = await reader.read();
-        if (done) break;
+        const events = done
+          ? [...parser.feed(decoder.decode()), ...parser.flush()]
+          : parser.feed(decoder.decode(value, { stream: true }));
 
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split('\n\n');
-        buffer = lines.pop() || '';
-
-        for (const block of lines) {
-          if (!block.trim()) continue;
-          const eventMatch = block.match(/event:\s*([^\n]+)/);
-          const dataMatch = block.match(/data:\s*([^\n]+)/);
-          
-          if (!eventMatch || !dataMatch) continue;
-          const eventType = eventMatch[1].trim();
-          let dataObj = {};
-          try {
-            dataObj = JSON.parse(dataMatch[1].trim());
-          } catch (e) {
-            continue;
-          }
+        for (const { event: eventType, data: dataObj } of events) {
+          if (!dataObj) continue;
 
           if (eventType === 'status') {
             if (dataObj.step) setAgentActivityState(dataObj.step);
@@ -284,6 +289,7 @@ export default function App() {
                   citations: dataObj.citations || [],
                   grounding_status: dataObj.grounding_status,
                   answer_mode: (dataObj.metadata && dataObj.metadata.answer_mode) || null,
+                  verified: Boolean(dataObj.metadata && dataObj.metadata.verified),
                   trace: dataObj.trace,
                 };
               }
@@ -299,8 +305,16 @@ export default function App() {
                 setHighlightedBlockId(dataObj.citations[0].block_id);
               }
             }
+            finished = true;
+          } else if (eventType === 'error') {
+            failLastBubble(dataObj.message || 'The query failed on the server.');
+            finished = true;
           }
         }
+        if (done) break;
+      }
+      if (!finished) {
+        failLastBubble('The answer stream ended before the server finished. Please try again.');
       }
     } catch (err) {
       setChatHistory(prev => [...prev, {

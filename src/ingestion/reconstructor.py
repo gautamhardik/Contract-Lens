@@ -23,6 +23,13 @@ from src.models.canonical import (
 )
 
 
+_HEADER_NOISE = re.compile(
+    r"\bEX-\d|sec\.gov|\bEDGAR\b"                       # EDGAR exhibit tags and links
+    r"|\b\d{1,2}:\d{2}(?::\d{2})?\s?(?:AM|PM)\b"           # browser print time stamps
+    r"|^\s*Exhibit\s+\d+(?:\.\d+)*\s*$",                  # bare filing exhibit number
+    re.IGNORECASE,
+)
+
 class StructuralReconstructor:
     """Deterministic structural parser and canonical document reconstructor."""
 
@@ -106,7 +113,9 @@ class StructuralReconstructor:
 
                 # Top header zone
                 if y0 < self.header_margin:
-                    if any(k in normalized_text for k in ["EX-", "Exhibit", "AM", "PM", "sec.gov", "EDGAR"]):
+                    # Filing/printing artefacts only. A bare "AM"/"PM"/"Exhibit" substring
+                    # also matched titles such as "AMENDMENT NO. 1" or "PAYMENT SCHEDULE".
+                    if _HEADER_NOISE.search(normalized_text):
                         is_noise = True
                         noise_reason = "sec_header_zone"
 

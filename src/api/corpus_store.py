@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from src.env import env
+from src.env import env, env_int
 from src.ingestion.reconstructor import StructuralReconstructor
 from src.ingestion.extractor import ContractIntelligenceExtractor
 from src.ingestion.obligation_extractor import ObligationExtractor
@@ -28,7 +28,7 @@ from src.models.canonical import CanonicalDocument
 logger = logging.getLogger("contractlens.corpus")
 
 # Bump when reconstructor output changes so stale cache entries are ignored.
-PARSER_CACHE_VERSION = "1"
+PARSER_CACHE_VERSION = "2"  # 2: header filter no longer drops "AMENDMENT"/"PAYMENT" titles
 
 
 def data_dir() -> Path:
@@ -174,6 +174,59 @@ def list_source_pdfs(max_docs: Optional[int] = None) -> List[Path]:
     return paths[:max_docs] if max_docs is not None else paths
 
 
+from src.storage.base import UploadRejected  # noqa: E402  (re-exported for callers)
+
+# Average characters per page below which a PDF is treated as scanned (no text layer).
+MIN_CHARS_PER_PAGE = 30.0
+
+
+def text_density(doc: CanonicalDocument) -> float:
+    total = sum(len(blk.normalized_text) for pg in doc.pages for blk in pg.blocks)
+    return total / max(1, doc.page_count)
+
+
+def check_pdf_limits(path: Path) -> None:
+    """Refuse PDFs that cannot be opened or are too large to parse in the request.
+
+    Parsing happens in the API process, so an enormous page count would stall it.
+    """
+    import fitz  # PyMuPDF
+    max_pages = env_int("CONTRACTLENS_MAX_UPLOAD_PAGES", 500)
+    try:
+        with fitz.open(str(path)) as doc:
+            if doc.needs_pass:
+                raise UploadRejected(f"'{path.name}' is password-protected.")
+            pages = doc.page_count
+    except UploadRejected:
+        raise
+    except Exception as exc:
+        raise UploadRejected(f"'{path.name}' could not be opened as a PDF.") from exc
+    if pages > max_pages:
+        raise UploadRejected(f"'{path.name}' has {pages} pages; the limit is {max_pages}.")
+
+
+def purge_derived_data(path: Path, document: Optional[CanonicalDocument] = None,
+                       keep_texts: Optional[List[str]] = None) -> None:
+    """Remove what was derived from an uploaded PDF: its parse cache and, when the
+    parsed document is given, its embedding vectors. Call before deleting the PDF."""
+    try:
+        digest = sha256_file(path)
+    except OSError:
+        return
+    for base in (cache_dir(), state_dir()):
+        for f in base.glob(f"{digest[:32]}_*.json"):
+            f.unlink(missing_ok=True)
+    if document is None:
+        return
+    try:
+        from src.retrieval.chunking import SectionAwareChunker
+        from src.retrieval.neural_dense import NvidiaEmbeddingRetriever
+        texts = [c.text for c in SectionAwareChunker().chunk(document)]
+        NvidiaEmbeddingRetriever(api_key="-").forget(texts, keep_texts=keep_texts)
+    except Exception as exc:
+        logger.warning("Could not remove embeddings for %s: %s", path.name, exc)
+
+
 @dataclass
 class IngestedDocument:
     document: CanonicalDocument
@@ -235,7 +288,61 @@ class CorpusIngestor:
 
     def ingest(self, path: Path, doc_id: str) -> IngestedDocument:
         doc, from_cache = self.reconstruct(path, doc_id)
+        ing = self.analyze(doc)
+        ing.source_path, ing.from_cache = path, from_cache
+        return ing
+
+    def analyze(self, doc: CanonicalDocument) -> IngestedDocument:
+        """Extraction on an already parsed document (fast; always recomputed)."""
         intel = self.extractor.extract(doc)
         obs = self.obligation_extractor.extract_obligations(doc, intel)
         evts = LifecycleEventEngine.generate_lifecycle_events(doc, intel, obs)
-        return IngestedDocument(doc, intel, obs, evts, source_path=path, from_cache=from_cache)
+        return IngestedDocument(doc, intel, obs, evts)
+
+    def write_cache(self, path: Path, doc: CanonicalDocument) -> None:
+        """Replace the parse cache entry of `path` (used after OCR)."""
+        try:
+            cp = self._cache_path(sha256_file(path), state_dir() if is_upload(path) else None)
+            cp.parent.mkdir(parents=True, exist_ok=True)
+            tmp = cp.with_suffix(".tmp")
+            tmp.write_text(doc.model_dump_json(), encoding="utf-8")
+            tmp.replace(cp)
+        except Exception as exc:
+            logger.warning("Could not write parse cache for %s: %s", path.name, exc)
+
+
+def parse_pdf(path: str, doc_id: str, use_cache: Optional[bool] = None) -> CanonicalDocument:
+    """Parse a PDF; scanned pages are read with the configured free OCR service.
+
+    The on-disk parse cache is used by default only with the file store (a serverless
+    function's disk is read-only and temporary). Raises UploadRejected when the PDF has
+    no text and OCR is unavailable or fails.
+    """
+    from src.ingestion import ocr
+    if use_cache is None:
+        from src.storage import get_store
+        use_cache = not get_store().shared
+    ingestor = CorpusIngestor()
+    p = Path(path)
+    if use_cache:
+        doc, _ = ingestor.reconstruct(p, doc_id)
+    else:
+        doc = ingestor.reconstructor.reconstruct_document(str(p), document_id=doc_id)
+    if text_density(doc) >= MIN_CHARS_PER_PAGE:
+        return doc
+    provider = ocr.get_provider()
+    if provider is None:
+        raise UploadRejected(
+            f"'{p.name}' appears to be scanned (no text layer) and no OCR service is configured "
+            "(set OCR_SPACE_API_KEY or OCR_PROVIDER=nvidia).")
+    ocr_path = ocr.add_text_layer(p, provider)
+    try:
+        doc = ingestor.reconstructor.reconstruct_document(str(ocr_path), document_id=doc_id)
+        doc = doc.model_copy(update={"filename": p.name})
+    finally:
+        Path(ocr_path).unlink(missing_ok=True)
+    if text_density(doc) < MIN_CHARS_PER_PAGE:
+        raise UploadRejected(f"OCR found too little text in '{p.name}'.")
+    if use_cache:
+        ingestor.write_cache(p, doc)
+    return doc

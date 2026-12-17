@@ -36,7 +36,7 @@ def test_upload_rejects_non_pdf(client):
 def test_upload_ingests_contract_dynamically(client):
     """Verify that uploading a valid PDF ingests it, extracts intelligence, and updates state."""
     # A contract that is not one of the two already loaded (identical content is a 409).
-    loaded = {p.name for p in state.sources.values()}
+    loaded = {sd.filename for sd in state.sources.values()}
     pdfs = [p for p in sorted(Path("Data/raw").glob("*.pdf"), key=lambda q: q.name) if p.name not in loaded]
     if not pdfs:
         pytest.skip("No unloaded PDF found in Data/raw")

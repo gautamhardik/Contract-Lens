@@ -6,9 +6,11 @@ and computes dates strictly when valid anchor dates are provided.
 """
 
 import re
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from typing import Optional, Dict, Any, Tuple
 from dateutil.relativedelta import relativedelta
+
+from src.temporal.dates import parse_contract_date
 
 from src.models.obligation import (
     TemporalType,
@@ -18,20 +20,66 @@ from src.models.obligation import (
 )
 
 
-MONTH_NAMES = {
-    "january": 1, "february": 2, "march": 3, "april": 4, "may": 5, "june": 6,
-    "july": 7, "august": 8, "september": 9, "october": 10, "november": 11, "december": 12,
-    "jan": 1, "feb": 2, "mar": 3, "apr": 4, "jun": 6,
-    "jul": 7, "aug": 8, "sep": 9, "oct": 10, "nov": 11, "dec": 12
-}
+_UNITS = {"zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7,
+          "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14,
+          "fifteen": 15, "sixteen": 16, "seventeen": 17, "eighteen": 18, "nineteen": 19}
+_TENS = {"twenty": 20, "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60, "seventy": 70,
+         "eighty": 80, "ninety": 90}
 
-WORD_NUMBERS = {
-    "one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
-    "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
-    "fifteen": 15, "twenty": 20, "thirty": 30, "forty-five": 45,
-    "sixty": 60, "ninety": 90, "one hundred twenty": 120,
-    "one hundred eighty": 180, "twelve": 12, "twenty-four": 24, "thirty-six": 36
-}
+
+def words_to_int(text: str) -> Optional[int]:
+    """'one hundred twenty' -> 120, 'forty-five' -> 45, '30' -> 30; None if not a number."""
+    t = text.strip().lower().replace("-", " ").replace(" and ", " ")
+    if t.isdigit():
+        return int(t)
+    total, current, seen = 0, 0, False
+    for w in t.split():
+        if w in _UNITS:
+            current += _UNITS[w]
+        elif w in _TENS:
+            current += _TENS[w]
+        elif w == "hundred":
+            current = max(current, 1) * 100
+        elif w == "thousand":
+            total += max(current, 1) * 1000
+            current = 0
+        else:
+            return None
+        seen = True
+    return total + current if seen else None
+
+
+# "within thirty (30) days after", "no later than 2 business days before",
+# "at least one hundred twenty (120) days prior to", "within two (2) years of"
+_OFFSET = re.compile(
+    r"\b(?:within|no later than|not later than|at least|not less than|no less than|no fewer than|prior to|by)\s+"
+    r"(?:an?\s+)?(?:additional\s+)?"
+    r"(?P<num>\d{1,4}|[a-z]+(?:[\s-]+(?:and\s+)?[a-z]+){0,4}?)"
+    r"(?:\s*\((?P<paren>\d{1,4})\))?\s+"
+    r"(?P<kind>calendar\s+|business\s+|working\s+)?"
+    r"(?P<unit>days?|weeks?|months?|years?|hours?)\s+"
+    r"(?P<rel>of|after|following|from|prior to|before|in advance of|preceding)\s+"
+    r"(?P<anchor>[^,;.]+)",
+    re.IGNORECASE,
+)
+
+# Frequency adverbs only: "within 12 months" is a deadline, not a monthly recurrence.
+_RECURRENCE = re.compile(
+    r"\b(bi-?weekly|semi-?annually|semi-?annual|annually|quarterly|monthly|weekly|daily)\b"
+    r"|\b(?:each|every|per)\s+(calendar\s+)?(month|quarter|year|week|day)\b",
+    re.IGNORECASE,
+)
+
+
+def _add_business_days(start: "date", days: int) -> "date":
+    """Move `days` business days (Mon-Fri) from `start`; public holidays are not known."""
+    step = 1 if days >= 0 else -1
+    d, left = start, abs(days)
+    while left:
+        d += timedelta(days=step)
+        if d.weekday() < 5:
+            left -= 1
+    return d
 
 
 class TemporalEngine:
@@ -69,31 +117,26 @@ class TemporalEngine:
                 is_resolved=False
             )
 
-        # 2. Check for RECURRING obligations
-        recurring_match = re.search(r"\b(annually|annual|quarterly|quarter|monthly|month|weekly|daily|bi-weekly|semi-annually)\b", lower)
-        if recurring_match and any(k in lower for k in ["report", "audit", "fee", "payment", "review", "statement", "invoice", "meeting", "reconciliation", "each", "every"]):
-            freq_raw = recurring_match.group(1)
-            freq_map = {
-                "daily": RecurrenceFrequency.DAILY,
-                "weekly": RecurrenceFrequency.WEEKLY,
-                "bi-weekly": RecurrenceFrequency.WEEKLY,
-                "monthly": RecurrenceFrequency.MONTHLY,
-                "month": RecurrenceFrequency.MONTHLY,
-                "quarterly": RecurrenceFrequency.QUARTERLY,
-                "quarter": RecurrenceFrequency.QUARTERLY,
-                "annual": RecurrenceFrequency.ANNUAL,
-                "annually": RecurrenceFrequency.ANNUAL,
-                "semi-annually": RecurrenceFrequency.CUSTOM
-            }
-            freq = freq_map.get(freq_raw, RecurrenceFrequency.CUSTOM)
+        # 2. RECURRING obligations ("monthly report", "each quarter"). A deadline in
+        #    the same sentence is kept: "monthly fee within 30 days of invoice".
+        rec = _RECURRENCE.search(clean_text)
+        if rec:
+            word = (rec.group(1) or rec.group(3) or "").lower().replace("-", "")
+            freq, interval = {
+                "daily": (RecurrenceFrequency.DAILY, 1), "day": (RecurrenceFrequency.DAILY, 1),
+                "weekly": (RecurrenceFrequency.WEEKLY, 1), "week": (RecurrenceFrequency.WEEKLY, 1),
+                "biweekly": (RecurrenceFrequency.WEEKLY, 2),
+                "monthly": (RecurrenceFrequency.MONTHLY, 1), "month": (RecurrenceFrequency.MONTHLY, 1),
+                "quarterly": (RecurrenceFrequency.QUARTERLY, 1), "quarter": (RecurrenceFrequency.QUARTERLY, 1),
+                "annually": (RecurrenceFrequency.ANNUAL, 1), "year": (RecurrenceFrequency.ANNUAL, 1),
+                "semiannually": (RecurrenceFrequency.CUSTOM, 6), "semiannual": (RecurrenceFrequency.CUSTOM, 6),
+            }.get(word, (RecurrenceFrequency.CUSTOM, 1))
+            offset = TemporalEngine._parse_offset(clean_text)
             return TemporalConstraint(
                 temporal_type=TemporalType.RECURRING,
                 raw_expression=clean_text,
-                recurrence=RecurrenceRule(
-                    frequency=freq,
-                    interval=1 if freq_raw != "semi-annually" else 6,
-                    anchor_description=clean_text
-                ),
+                recurrence=RecurrenceRule(frequency=freq, interval=interval, anchor_description=clean_text),
+                **(offset or {}),
                 is_resolved=False
             )
 
@@ -110,14 +153,11 @@ class TemporalEngine:
                 is_resolved=False
             )
 
-        # 4. Check for FIXED_DATE
-        fixed_match = re.search(r"\b(january|february|march|april|may|june|july|august|september|october|november|december)\s+(\d{1,2}),?\s+(\d{4})\b", lower)
-        if fixed_match:
-            month_str, day_str, year_str = fixed_match.groups()
-            month_int = MONTH_NAMES[month_str]
-            day_int = int(day_str)
-            year_int = int(year_str)
-            iso_date = f"{year_int:04d}-{month_int:02d}-{day_int:02d}"
+        # 4. FIXED_DATE (only when no relative deadline is stated)
+        offset = TemporalEngine._parse_offset(clean_text)
+        fixed = parse_contract_date(clean_text)
+        if fixed and not offset:
+            iso_date = fixed.isoformat()
             return TemporalConstraint(
                 temporal_type=TemporalType.FIXED_DATE,
                 raw_expression=clean_text,
@@ -126,43 +166,14 @@ class TemporalEngine:
                 is_resolved=True
             )
 
-        # 5. Check for RELATIVE_OFFSET or EVENT_RELATIVE
-        # Pattern: (within/no later than/prior to) (X) (days/months/years) (after/of/following/prior to) (anchor event)
-        offset_match = re.search(
-            r"\b(?:within|no later than|not later than|at least|prior to)\s+(?:(?:(?:an?\s+)?additional\s+)?(\w+(?:\s+\w+)?|\d+)(?:\s*\((?:[a-zA-Z\s]+|\d+)\))?)\s+(calendar\s+|business\s+)?(days|months|years|hours)\s+(?:of|after|following|from|prior to)\s+([^,;\.]+)",
-            clean_text,
-            re.IGNORECASE
-        )
-        if offset_match:
-            num_str = offset_match.group(1).strip().lower()
-            unit = offset_match.group(3).strip().lower()
-            anchor_raw = offset_match.group(4).strip()
-
-            # Parse number
-            offset_val = None
-            if num_str.isdigit():
-                offset_val = int(num_str)
-            elif num_str in WORD_NUMBERS:
-                offset_val = WORD_NUMBERS[num_str]
-            else:
-                # Handle dual like "thirty (30)"
-                inner_digit = re.search(r"\d+", offset_match.group(0))
-                if inner_digit:
-                    offset_val = int(inner_digit.group(0))
-
-            # Determine anchor event
-            anchor_event = TemporalEngine._classify_anchor_event(anchor_raw)
+        # 5. RELATIVE_OFFSET or EVENT_RELATIVE
+        if offset:
+            anchor_event = offset["anchor_event"]
             is_event_rel = any(k in anchor_event for k in ["breach", "discovery", "termination", "dispute", "audit", "change_of_control", "written_notice", "claim"])
-
-            offset_days = offset_val if "day" in unit else (offset_val * 30 if "month" in unit and offset_val else None)
-            offset_months = offset_val if "month" in unit else None
-
             return TemporalConstraint(
                 temporal_type=TemporalType.EVENT_RELATIVE if is_event_rel else TemporalType.RELATIVE_OFFSET,
                 raw_expression=clean_text,
-                offset_days=offset_days,
-                offset_months=offset_months,
-                anchor_event=anchor_event,
+                **offset,
                 is_resolved=False
             )
 
@@ -184,6 +195,37 @@ class TemporalEngine:
             raw_expression=clean_text,
             is_resolved=False
         )
+
+    @staticmethod
+    def _parse_offset(text: str) -> Optional[Dict[str, Any]]:
+        """Offset fields for the first "N units after/before <event>" phrase, or None."""
+        m = _OFFSET.search(text)
+        if not m:
+            return None
+        value = int(m.group("paren")) if m.group("paren") else words_to_int(m.group("num"))
+        if value is None:
+            return None
+        unit = m.group("unit").lower().rstrip("s")
+        kind = (m.group("kind") or "").strip().lower()
+        rel = m.group("rel").lower()
+        lead = text[max(0, m.start()):m.start() + 12].lower()
+        before = rel in ("prior to", "before", "in advance of", "preceding") or lead.startswith("prior to")
+        fields: Dict[str, Any] = {
+            "offset_direction": "before" if before else "after",
+            "anchor_event": TemporalEngine._classify_anchor_event(m.group("anchor").strip()),
+        }
+        if unit == "day":
+            fields["offset_days"] = value
+            fields["business_days"] = kind in ("business", "working")
+        elif unit == "week":
+            fields["offset_days"] = value * 7
+        elif unit == "month":
+            fields["offset_months"] = value
+        elif unit == "year":
+            fields["offset_months"] = value * 12
+        else:  # hours: below the resolution of a date deadline
+            return None
+        return fields
 
     @staticmethod
     def _classify_anchor_event(anchor_raw: str) -> str:
@@ -227,16 +269,19 @@ class TemporalEngine:
             # Anchor is unknown: return as unresolved without fabricating a date
             return constraint.model_copy(update={"is_resolved": False, "calculated_date": None})
 
-        try:
-            anchor_dt = datetime.strptime(anchor_date_str, "%Y-%m-%d")
-        except ValueError:
+        anchor = parse_contract_date(anchor_date_str)
+        if anchor is None:
             return constraint.model_copy(update={"is_resolved": False, "calculated_date": None})
+        anchor_date_str = anchor.isoformat()
 
-        calc_dt = anchor_dt
-        if constraint.offset_days is not None:
-            calc_dt += relativedelta(days=constraint.offset_days)
-        elif constraint.offset_months is not None:
-            calc_dt += relativedelta(months=constraint.offset_months)
+        sign = -1 if constraint.offset_direction == "before" else 1
+        if constraint.offset_months is not None:
+            # Calendar months: 12 months from 31 Jan 2020 is 31 Jan 2021, not 25 Jan.
+            calc_dt = anchor + relativedelta(months=sign * constraint.offset_months)
+        elif constraint.offset_days is not None and constraint.business_days:
+            calc_dt = _add_business_days(anchor, sign * constraint.offset_days)
+        elif constraint.offset_days is not None:
+            calc_dt = anchor + relativedelta(days=sign * constraint.offset_days)
         else:
             # Cannot calculate without offset
             return constraint.model_copy(update={"anchor_date": anchor_date_str, "is_resolved": False})

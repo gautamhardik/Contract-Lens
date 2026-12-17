@@ -357,10 +357,12 @@ class AgentRouter:
     @classmethod
     def _extract_payment_term_candidate(cls, query: str) -> Optional[str]:
         """Extract Net day requirement (e.g. '30' or 'Net 30')."""
-        m = re.search(r'\b(?:net\s*)?(\d{2,3})\b', query, re.IGNORECASE)
+        # "Net 30" or "30 days"; a bare number (often a section number) is not a term,
+        # and with no term the query is about payment terms in general.
+        m = re.search(r'\bnet\s*(\d{1,3})\b|\b(\d{1,3})[\s-]*(?:calendar\s+|business\s+)?days?\b', query, re.IGNORECASE)
         if m:
-            return m.group(1)
-        return "30"
+            return m.group(1) or m.group(2)
+        return None
 
     @classmethod
     def _extract_number(cls, query: str) -> Optional[int]:

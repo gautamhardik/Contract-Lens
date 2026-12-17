@@ -98,7 +98,8 @@ class GroundedRAGPipeline:
         from src.rag.generator import definitional_term
         from src.rag.verifier import decide_grounding_status
         overall_status, is_insufficient = decide_grounding_status(
-            raw_answer, verification_report, is_definition=definitional_term(query) is not None
+            raw_answer, verification_report, is_definition=definitional_term(query) is not None,
+            cited_text=" ".join(c.snippet or "" for c in active_citations),
         )
 
         grounded_answer = GroundedAnswer(

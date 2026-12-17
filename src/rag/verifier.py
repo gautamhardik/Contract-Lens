@@ -25,6 +25,105 @@ from src.rag.models import (
 )
 
 
+# --- Sentence structure helpers ---------------------------------------------------------
+_MODAL = re.compile(
+    r"\b(shall|must|will|may|agrees?\s+to|is\s+required\s+to|are\s+required\s+to|is\s+responsible\s+for|"
+    r"are\s+responsible\s+for|has\s+the\s+right\s+to|is\s+obligated\s+to|is\s+entitled\s+to)\b",
+    re.IGNORECASE)
+_NEG_NEAR_MODAL = re.compile(r"\b(?:not|never|no\s+longer)\b|\bn't\b")
+_ROLE_WORDS = {"customer", "client", "buyer", "purchaser", "licensee", "lessee", "tenant", "borrower",
+               "supplier", "vendor", "provider", "seller", "licensor", "lessor", "landlord", "lender",
+               "contractor", "consultant", "company", "distributor", "manufacturer", "employer", "employee",
+               "recipient", "discloser", "disclosing", "receiving"}
+_MUTUAL = re.compile(r"\b(either|each|both|neither|any)\s+part(y|ies)\b|\bthe\s+parties\b", re.IGNORECASE)
+_ACTOR_STOP = {"the", "this", "that", "such", "its", "his", "her", "their", "under", "agreement", "contract",
+               "section", "upon", "after", "before", "within", "each", "all", "any", "which", "who", "and",
+               "inc", "llc", "corp", "corporation", "ltd", "limited", "party", "parties", "also", "only", "then"}
+_STEM_STOP = {"the", "and", "that", "this", "with", "for", "are", "was", "were", "been", "have", "has", "had",
+              "shall", "must", "will", "may", "not", "any", "all", "such", "its", "from", "upon", "under"}
+_UNIT = r"(days?|business\s+days?|months?|years?|weeks?|hours?|%|percent)"
+_WORDNUM = r"((?:[a-z]+[\s-]){0,3}[a-z]+)"
+
+
+def _split_clause(sentence: str) -> Optional[Tuple[str, bool, str]]:
+    """(subject, negated, predicate) of a sentence with a modal verb, else None."""
+    m = _MODAL.search(sentence)
+    if not m:
+        return None
+    subject = sentence[:m.start()]
+    after = sentence[m.end():]
+    negated = bool(_NEG_NEAR_MODAL.search(after[:12])) or bool(re.search(r"\bno\s+\w+\s*$", subject.strip().lower()))
+    return subject, negated, after
+
+
+_NOT_ACTORS = {"january", "february", "march", "april", "may", "june", "july", "august", "september",
+               "october", "november", "december", "effective", "upon", "if", "in", "notwithstanding",
+               "pursuant", "subject", "except", "following", "prior", "during", "for", "where", "when",
+               "unless", "provided", "after", "before", "on", "as", "at", "by", "to", "with"}
+
+
+def _actors(subject: str, context: str = "") -> Set[str]:
+    """Role words and proper names that identify who the subject is.
+
+    Only the main clause counts ("Effective June 1, 2005, invoices must ..." -> "invoices").
+    A capitalised first word is a name only if it is capitalised elsewhere too, since every
+    sentence starts with a capital ("Invoices must ...").
+    """
+    main = subject.split(",")[-1]
+    words = re.findall(r"[A-Za-z][A-Za-z&'\-]+", main)
+    out = set()
+    for i, w in enumerate(words):
+        lw = w.lower().strip("'")
+        lw = lw[:-2] if lw.endswith("'s") else lw
+        if lw in _ROLE_WORDS:
+            out.add(lw)
+        elif w[0].isupper() and len(lw) >= 3 and lw not in _ACTOR_STOP and lw not in _NOT_ACTORS:
+            if i > 0 or re.search(rf"(?<![.;:]\s)(?<!^)\b{re.escape(w)}\b", context):
+                out.add(lw)
+    return out
+
+
+def _stems(text: str) -> Set[str]:
+    return {w[:6] for w in re.findall(r"\b[a-z]{3,}\b", text.lower()) if w not in _STEM_STOP}
+
+
+def _sentences(text: str) -> List[str]:
+    return [x for x in re.split(r"(?<=[.;:])\s+", text or "") if x.strip()]
+
+
+def _num_key(value) -> str:
+    """Exact number as text: 1.5 stays "1.5" (not 1), and 1.50 equals 1.5."""
+    from decimal import Decimal
+    d = Decimal(str(value)).normalize()
+    return format(d, "f")
+
+
+def _quantities(text: str) -> Set[Tuple[str, str]]:
+    """(number, unit) pairs such as ("30", 'day'), reading "thirty (30) days" and "thirty days".
+    Numbers keep their decimals, so "1.5%" does not match "1%"."""
+    from src.temporal.engine import words_to_int
+    low = (text or "").lower()
+    out: Set[Tuple[str, str]] = set()
+
+    def unit_key(u: str) -> str:
+        u = u.replace("business ", "")
+        return "%" if u in ("%", "percent") else u.rstrip("s")
+
+    for m in re.finditer(r"(\d+(?:\.\d+)?)\s*\)?\s*" + _UNIT, low):
+        try:
+            out.add((_num_key(m.group(1)), unit_key(m.group(2))))
+        except (ValueError, ArithmeticError):
+            pass
+    for m in re.finditer(r"\b" + _WORDNUM + r"\s+" + _UNIT + r"\b", low):
+        words = re.split(r"[\s-]+", m.group(1))
+        for i in range(len(words)):
+            n = words_to_int(" ".join(words[i:]))
+            if n is not None:
+                out.add((_num_key(n), unit_key(m.group(2))))
+                break
+    return out
+
+
 class ClaimVerifier:
     """Independent deterministic auditor verifying that evidence actually supports factual claims."""
 
@@ -131,7 +230,60 @@ class ClaimVerifier:
                 confidence=0.9,
             )
 
-        # Check 6: Keyword & Semantic Overlap
+        # Check 6: Quantities with units ("30 days", "thirty (30) days", "1.5%").
+        claim_q = _quantities(claim_text)
+        if claim_q:
+            missing_q = claim_q - _quantities(combined_source_text)
+            if missing_q:
+                return VerificationResult(
+                    claim_id=claim.claim_id,
+                    status=ClaimVerificationStatus.UNSUPPORTED,
+                    evidence_ids=claim.evidence_ids,
+                    is_supported=False,
+                    reason=f"Quantity not in cited evidence: {sorted(missing_q)}.",
+                    confidence=1.0,
+                )
+
+        # Check 7: Who must do it, and whether they must or must not. Find the evidence
+        # sentence describing the same action; a different actor (party swap) or the
+        # opposite polarity contradicts the claim even when most words overlap.
+        claim_parts = _split_clause(claim_text)
+        if claim_parts:
+            c_subj, c_neg, c_pred = claim_parts
+            c_actors, c_pred_stems = _actors(c_subj, claim_text + " " + combined_source_text), _stems(c_pred)
+            best = None
+            for sp in spans:
+                for sent in _sentences(sp.raw_text or sp.normalized_text or ""):
+                    parts = _split_clause(sent)
+                    if not parts or not c_pred_stems:
+                        continue
+                    overlap = len(c_pred_stems & _stems(parts[2])) / len(c_pred_stems)
+                    if overlap >= 0.5 and (best is None or overlap > best[0]):
+                        best = (overlap, parts, sent)
+            if best is not None:
+                e_subj, e_neg, _ = best[1]
+                e_actors = _actors(e_subj, combined_source_text + " " + claim_text)
+                mutual = bool(_MUTUAL.search(e_subj)) or bool(_MUTUAL.search(c_subj))
+                if c_actors and e_actors and not mutual and not (c_actors & e_actors):
+                    return VerificationResult(
+                        claim_id=claim.claim_id,
+                        status=ClaimVerificationStatus.CONTRADICTED,
+                        evidence_ids=claim.evidence_ids,
+                        is_supported=False,
+                        reason=f"Party mismatch: the claim assigns this to {sorted(c_actors)}, the clause to {sorted(e_actors)}.",
+                        confidence=0.9,
+                    )
+                if c_neg != e_neg:
+                    return VerificationResult(
+                        claim_id=claim.claim_id,
+                        status=ClaimVerificationStatus.CONTRADICTED,
+                        evidence_ids=claim.evidence_ids,
+                        is_supported=False,
+                        reason="Polarity mismatch: the claim and the cited clause disagree on 'not'.",
+                        confidence=0.9,
+                    )
+
+        # Check 8: Keyword & Semantic Overlap
         # Extract meaningful content words (length >= 3, excluding stopwords and conversational filler)
         STOPWORDS = {
             "the", "and", "that", "this", "with", "for", "are", "was", "were", "been", "have", "has", "had",
@@ -298,6 +450,7 @@ def decide_grounding_status(
     answer_text: str,
     report: VerificationReport,
     is_definition: bool = False,
+    cited_text: Optional[str] = None,
 ) -> Tuple[ClaimVerificationStatus, bool]:
     """Single source of truth for the answer-level label.
 
@@ -305,7 +458,8 @@ def decide_grounding_status(
     - Explicit refusal -> INSUFFICIENT_EVIDENCE.
     - No checkable claims: GENERAL_KNOWLEDGE for definitional questions, else
       UNSUPPORTED (never "supported" by default).
-    - SUPPORTED only if every claim is supported by a cited span.
+    - SUPPORTED only if every claim is supported by a cited span and, when `cited_text`
+      is given, every quantity in the answer prose appears in the cited clauses.
     - Mixed -> PARTIALLY_SUPPORTED; any contradiction -> CONTRADICTED.
     """
     low = (answer_text or "").lower()
@@ -318,6 +472,10 @@ def decide_grounding_status(
     if report.contradicted_claims > 0:
         return ClaimVerificationStatus.CONTRADICTED, False
     if report.supported_claims == report.total_claims:
+        # The claims are what the model chose to list; the answer prose may say more.
+        # A quantity in the prose that no cited clause contains is not supported.
+        if cited_text is not None and _quantities(answer_text) - _quantities(cited_text):
+            return ClaimVerificationStatus.PARTIALLY_SUPPORTED, False
         return ClaimVerificationStatus.SUPPORTED, False
     if report.supported_claims + report.partially_supported_claims > 0:
         return ClaimVerificationStatus.PARTIALLY_SUPPORTED, False

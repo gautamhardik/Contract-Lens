@@ -190,7 +190,7 @@ class ContractAgent:
         elif catalog is not None and route in SINGLE_CONTRACT_ROUTES:
             # Scope retrieval to the contract(s) the question names. Without this,
             # clause search ran over the whole corpus and returned look-alike
-            # contracts (e.g. the Access Amendment for questions about the MSA).
+            # contracts (e.g. an MSA's amendment for questions about the MSA).
             scope = scope_for_query(query, understanding, catalog, route)
             if scope:
                 route_params["filter_doc_ids"] = scope
@@ -229,16 +229,24 @@ class ContractAgent:
                     [route_params["document_id"]] if route_params.get("document_id") else None)
                 call.arguments["filter_doc_ids"] = resolved
 
-        # Update context catalog snapshot for this turn
+        # This turn's catalog goes into a per-request copy of the context: the agent is
+        # shared by concurrent requests, and writing it onto self.context let one
+        # request's catalog leak into another's tools.
+        turn_context = self.context
         if catalog is not None:
-            self.context.catalog = catalog
+            if hasattr(self.context, "model_copy"):
+                turn_context = self.context.model_copy(update={"catalog": catalog})
+            else:
+                import copy
+                turn_context = copy.copy(self.context)
+                turn_context.catalog = catalog
 
         # 4. Controlled Execution with Guardrails & Verification
         response = self.executor.execute_plan(
             query=query,
             route=route,
             plan_calls=plan_calls,
-            context=self.context,
+            context=turn_context,
             step_callback=step_callback,
         )
 

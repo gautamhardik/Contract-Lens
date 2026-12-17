@@ -290,3 +290,19 @@ def test_agent_execution_limit_enforcement(full_agent_fixture):
     # The executor should have stopped after MAX_STEPS / MAX_TOOL_CALLS (6)
     limit_steps = [s for s in resp.trace.steps if s.result.status == ToolStatus.LIMIT_EXCEEDED]
     assert len(limit_steps) >= 1
+
+
+def test_concurrent_queries_do_not_share_per_request_state(full_agent_fixture):
+    """The agent is shared by the server's worker threads: a request's catalog must
+    go into its own context, never onto the shared one."""
+    from concurrent.futures import ThreadPoolExecutor
+    from src.catalog.catalog import ContractCatalog
+    agent = full_agent_fixture
+    catalog = ContractCatalog.from_runtime(documents=agent.context.documents, intelligences=agent.intel_map)
+    before = agent.context.catalog
+    questions = ["Which contracts involve E*TRADE?",
+                 "What obligations does the vendor have under the Access agreement?"] * 8
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        results = list(pool.map(lambda q: agent.process_query(q, catalog=catalog), questions))
+    assert all(r.answer for r in results)
+    assert agent.context.catalog is before

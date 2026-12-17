@@ -6,7 +6,9 @@
  * it is never bundled into the build.
  */
 
-export const API_BASE = import.meta.env.VITE_API_BASE || 'http://127.0.0.1:8000';
+// Empty = same origin (the Vercel deployment serves the API under /api). The dev
+// server talks to a local backend unless VITE_API_BASE says otherwise.
+export const API_BASE = import.meta.env.VITE_API_BASE ?? (import.meta.env.DEV ? 'http://127.0.0.1:8000' : '');
 
 const KEY_STORAGE = 'contractlens_api_key';
 

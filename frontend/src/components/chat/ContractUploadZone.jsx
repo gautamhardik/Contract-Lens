@@ -2,6 +2,9 @@ import React, { useState, useRef } from 'react';
 import { UploadCloud, CheckCircle2, AlertCircle, Loader2, X } from 'lucide-react';
 import { API_BASE, apiFetch } from '../../config/api';
 
+// Per-file limit; on Vercel set VITE_MAX_UPLOAD_MB=4 (function requests are capped at 4.5 MB).
+const MAX_UPLOAD_MB = Number(import.meta.env.VITE_MAX_UPLOAD_MB) || 25;
+
 export default function ContractUploadZone({ onUploadSuccess }) {
   const [isDragging, setIsDragging] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -42,50 +45,55 @@ export default function ContractUploadZone({ onUploadSuccess }) {
       return;
     }
 
+    // One request per file: a hosted function accepts a limited request size and
+    // run time, and one failed file then does not undo the others.
+    const tooBig = pdfFiles.filter(f => f.size > MAX_UPLOAD_MB * 1024 * 1024);
+    const toSend = pdfFiles.filter(f => f.size <= MAX_UPLOAD_MB * 1024 * 1024);
+    const errors = tooBig.map(f => `"${f.name}" is larger than ${MAX_UPLOAD_MB} MB.`);
+    const done = [];
+
     setUploading(true);
     setUploadStatus(null);
-
-    const formData = new FormData();
-    if (pdfFiles.length === 1) {
-      formData.append('file', pdfFiles[0]);
-    } else {
-      pdfFiles.forEach(f => formData.append('files', f));
-    }
-
     try {
-      const response = await apiFetch(`${API_BASE}/api/contracts/upload`, {
-        method: 'POST',
-        body: formData,
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        throw new Error(errorData.detail || `Upload failed with HTTP ${response.status}`);
+      for (const f of toSend) {
+        const formData = new FormData();
+        formData.append('file', f);
+        try {
+          const response = await apiFetch(`${API_BASE}/api/contracts/upload`, {
+            method: 'POST',
+            body: formData,
+          });
+          if (!response.ok) {
+            const errorData = await response.json().catch(() => ({}));
+            throw new Error(errorData.detail || `Upload failed with HTTP ${response.status}`);
+          }
+          const result = await response.json();
+          done.push(result);
+          if (onUploadSuccess) {
+            onUploadSuccess(result);
+          }
+        } catch (err) {
+          errors.push(`"${f.name}": ${err.message || 'upload failed'}`);
+        }
       }
 
-      const result = await response.json();
-      if (result.documents) {
+      if (done.length === 1 && errors.length === 0) {
+        const r = done[0];
         setUploadStatus({
           type: 'success',
-          message: `Successfully ingested ${result.total_ingested} contracts into the corpus. Live indices updated.`,
-          data: result
+          message: `Successfully ingested "${r.filename}" (${r.page_count} pages, ${r.obligations_extracted} obligations).`,
+          data: r
+        });
+      } else if (errors.length === 0) {
+        setUploadStatus({
+          type: 'success',
+          message: `Successfully ingested ${done.length} contracts into the corpus. Live indices updated.`,
+          data: { documents: done, total_ingested: done.length }
         });
       } else {
-        setUploadStatus({
-          type: 'success',
-          message: `Successfully ingested "${result.filename}" (${result.page_count} pages, ${result.obligations_extracted} obligations).`,
-          data: result
-        });
+        const ok = done.length ? `Ingested ${done.length} of ${pdfFiles.length}. ` : '';
+        setUploadStatus({ type: 'error', message: ok + errors.join(' ') });
       }
-
-      if (onUploadSuccess) {
-        onUploadSuccess(result);
-      }
-    } catch (err) {
-      setUploadStatus({
-        type: 'error',
-        message: err.message || 'Failed to upload and ingest contracts.'
-      });
     } finally {
       setUploading(false);
       if (fileInputRef.current) {
