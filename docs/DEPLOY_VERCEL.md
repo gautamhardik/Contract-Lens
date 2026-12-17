@@ -32,6 +32,7 @@ service used here has a free plan; none needs a payment card for this setup.
 1. **Push the repository to GitHub.**
 2. **Create the project:** vercel.com → Add New → Project → import the repository.
    Keep the root directory as the repository root; `vercel.json` sets the build.
+   Node.js version (Settings → Build and Deployment): 24.x, as `frontend/package.json` requires.
 3. **Add the database:** project → Storage → Create → **Neon** (Marketplace) → free
    plan → connect to the project. This sets `DATABASE_URL` (pooled) and related
    variables. Tables are created on first use.

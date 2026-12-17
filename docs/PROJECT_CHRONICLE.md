@@ -126,7 +126,13 @@ cd frontend && npm ci && npm run build && npm run lint
   - `~ tests/test_{canonical_reconstruction,chunking_evaluation,evidence,intelligence_extraction,obligation_temporal}.py`: `RAW_DIR` is now relative to the repository.
   - `~ tests/test_no_corpus_specifics.py`: `test_no_machine_specific_paths` guards `src`, `tests`, `scripts` and `api`.
 - **[RAN]** the affected modules plus the guard: 59 passed (44 s).
-- **Open:** CI result for the new push; experiment scripts outside CI still hold local paths.
+- **CI on `b8ff085`** (run 50153193872): pytest passed. Frontend `npm test` failed with `TypeError: Cannot read properties of undefined (reading 'bind')` in `undici/lib/interceptor/decompress.js`. CI ran Node 20, but jsdom 31.3.0 needs `^22.22.2 || ^24.15.0`, vitest 5.1.2 needs Node 22+, and undici 8.14.1 needs ≥22.19 (all from the installed `package.json` engines). It passed locally on Node v24.18.0.
+- **Fix:**
+  - `~ .github/workflows/ci.yml`: node-version 24.
+  - `~ frontend/package.json`: `engines.node` set.
+  - `~ docs/DEPLOY_VERCEL.md`: set Node 24.x on Vercel.
+  - **[RAN]** locally: vitest 2 files / 7 tests passed; build OK.
+- **Open:** CI result for this push; experiment scripts outside CI still hold local paths.
 
 ### S-2026-12-19 — Pre-commit review and commit (branch `phase-a-safety`)
 - **Intent:** the user asked to review, then commit. An independent review of the whole diff is running in parallel.
