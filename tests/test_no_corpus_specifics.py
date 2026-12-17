@@ -44,3 +44,17 @@ def test_no_hardcoded_document_ids_in_product_code():
             if DOC_ID_LITERAL.search(line):
                 hits.append(f"{p.relative_to(ROOT)}:{i}: {line.strip()}")
     assert not hits, "Hardcoded document ids:\n" + "\n".join(hits)
+
+
+def test_no_machine_specific_paths():
+    """Tests and code must find data relative to the repository: an absolute path to
+    one developer's folder passes there (reading a different copy) and fails in CI."""
+    import re
+    root = Path(__file__).resolve().parent.parent
+    offenders = []
+    for folder in ("src", "tests", "scripts", "api"):
+        for p in (root / folder).rglob("*.py"):
+            text = p.read_text(encoding="utf-8", errors="ignore")
+            if re.search(r"[a-zA-Z]:[\\/]+Users[\\/]", text) and p.name != Path(__file__).name:
+                offenders.append(str(p.relative_to(root)))
+    assert not offenders, f"machine-specific paths in: {offenders}"

@@ -1,6 +1,7 @@
 """Targeted tests for ContractIntelligence and Hybrid Extraction (Phase 5 & 6).
 """
 
+from pathlib import Path
 import os
 import re
 import pytest
@@ -17,7 +18,7 @@ from src.ingestion.reconstructor import StructuralReconstructor
 from src.ingestion.extractor import ContractIntelligenceExtractor
 
 
-RAW_DIR = r"c:\Users\hiten\Downloads\ContractLens\Data\raw"
+RAW_DIR = str(Path(__file__).resolve().parent.parent / "Data" / "raw")
 
 
 def get_raw_path(needle: str) -> str:

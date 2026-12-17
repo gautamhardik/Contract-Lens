@@ -34,7 +34,7 @@
 ## 2. Current State & Next Steps
 **Live / pending:** Phases A and B and the hosted-storage redesign are reviewed, committed (`0060cb9`) and pushed to `origin/phase-a-safety` (2026-12-19); not merged, not deployed. Nothing is running.
 **Prioritised queue** (detail in `docs/AUDIT_FINDINGS.md`; Phase A and B items are marked fixed there):
-1. **[P0]** Merge `phase-a-safety` into main (user's call; pushed 2026-12-19, PR not opened).
+1. **[P0]** Merge PR #1 (`phase-a-safety` → main) once CI is green (user's call).
 1b. **[P0]** Deploy on Vercel, following `docs/DEPLOY_VERCEL.md`. The user creates the accounts and keys (Vercel, Neon, Blob, and optionally NVIDIA and OCR.space), then runs `scripts/seed_database.py`. *Done when:* `/api/health` on the deployment reports healthy with 18 documents. Not checked yet: function bundle size under 500 MB (estimated about 310 MB), cold-start time on Vercel, and Neon/Blob free limits [UNVERIFIED].
 2. **[P1]** External evaluation: a labelled set the rules were not tuned on (e.g. CUAD), precision and recall per extractor, and answer accuracy with a live LLM. *Done when:* the numbers are in §6 with their source.
 3. **[P1]** An entailment check (NLI or LLM judge) for answer sentences, on top of the deterministic party, polarity and quantity checks.
@@ -118,6 +118,16 @@ cd frontend && npm ci && npm run build && npm run lint
 ```
 
 ## 13. Session Log (newest first)
+### S-2026-12-19b — Pull request and CI fix
+- **Intent:** the user asked to open a PR. It is open: https://github.com/gautamhardik/Contract-Lens/pull/1 (base `main`).
+- **CI result** (run 50151810055, job `test`): 16 failed and 10 errors, all `FileNotFoundError` for `c:\Users\hiten\Downloads\ContractLens\Data\raw`. The `postgres-store` job passed.
+- **Cause:** five test modules hardcoded an absolute Windows path. Locally they passed by reading an older copy of the project in another folder; on Linux CI the path does not exist. This was an open audit item (1.9).
+- **Fix:**
+  - `~ tests/test_{canonical_reconstruction,chunking_evaluation,evidence,intelligence_extraction,obligation_temporal}.py`: `RAW_DIR` is now relative to the repository.
+  - `~ tests/test_no_corpus_specifics.py`: `test_no_machine_specific_paths` guards `src`, `tests`, `scripts` and `api`.
+- **[RAN]** the affected modules plus the guard: 59 passed (44 s).
+- **Open:** CI result for the new push; experiment scripts outside CI still hold local paths.
+
 ### S-2026-12-19 — Pre-commit review and commit (branch `phase-a-safety`)
 - **Intent:** the user asked to review, then commit. An independent review of the whole diff is running in parallel.
 - **Own review findings, fixed:**
