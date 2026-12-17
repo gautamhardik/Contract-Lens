@@ -92,20 +92,27 @@ class DeterministicPlanner(BaseAgentPlanner):
             ))
 
         elif route == AgentRouteCategory.HYBRID_REASONING:
-            party = route_params.get("party", "E*TRADE")
-            term = route_params.get("payment_term", "30")
-            # Step 1: Query contracts for party
-            calls.append(ToolCall(
-                tool_name="query_contract_graph",
-                arguments={"query_type": "contracts_for_party", "param": party},
-                call_id="call_hybrid_party_1"
-            ))
-            # Step 2: Query contracts with payment term
-            calls.append(ToolCall(
-                tool_name="query_contract_graph",
-                arguments={"query_type": "contracts_with_payment_term", "param": term},
-                call_id="call_hybrid_payment_2"
-            ))
+            # Only parameters the question actually named; no guessed party or term.
+            party = route_params.get("party")
+            term = route_params.get("payment_term")
+            if party:
+                calls.append(ToolCall(
+                    tool_name="query_contract_graph",
+                    arguments={"query_type": "contracts_for_party", "param": party},
+                    call_id="call_hybrid_party_1"
+                ))
+            if term:
+                calls.append(ToolCall(
+                    tool_name="query_contract_graph",
+                    arguments={"query_type": "contracts_with_payment_term", "param": term},
+                    call_id="call_hybrid_payment_2"
+                ))
+            if not calls:
+                calls.append(ToolCall(
+                    tool_name="search_contract_evidence",
+                    arguments={"query": query, "top_k": 5},
+                    call_id="call_hybrid_search_1"
+                ))
 
         elif route == AgentRouteCategory.UNANSWERABLE:
             # Unanswerable route: Do not retrieve irrelevant noisy chunks; proceed directly to grounding with empty bundle

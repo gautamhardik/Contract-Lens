@@ -22,6 +22,7 @@ import hmac
 import os
 
 from src.env import env, env_int
+import logging
 import threading
 import time
 from collections import deque
@@ -117,6 +118,21 @@ class RateLimiter:
 rate_limiter = RateLimiter(requests_per_minute=env_int("CONTRACTLENS_RATE_LIMIT", 120))
 
 
+def _rate_allowed(client_id: str) -> bool:
+    """Shared counters when the corpus store is shared (serverless instances each have
+    their own memory); the in-process limiter otherwise or if the store fails."""
+    try:
+        from src.storage import get_store
+        store = get_store()
+        if store.shared:
+            allowed = store.rate_limit_hit(client_id, rate_limiter.rpm)
+            if allowed is not None:
+                return allowed
+    except Exception as exc:
+        logging.getLogger("contractlens.auth").warning("Shared rate limit unavailable: %s", exc)
+    return rate_limiter.is_allowed(client_id)
+
+
 def authenticate(
     request: Request,
     api_key: Optional[str] = Security(API_KEY_HEADER),
@@ -144,6 +160,16 @@ def authenticate(
 
 
 def _client_ip(request: Request) -> str:
+    """Client address for rate limiting. Behind a proxy the socket address is the
+    proxy's, so a forwarding header is used, but only one the platform sets itself
+    (a visitor could forge any other): on Vercel (VERCEL=1) x-vercel-forwarded-for,
+    which Vercel overwrites; elsewhere only CONTRACTLENS_CLIENT_IP_HEADER if set."""
+    header = os.environ.get("CONTRACTLENS_CLIENT_IP_HEADER", "").strip() or (
+        "x-vercel-forwarded-for" if os.environ.get("VERCEL") == "1" else "")
+    if header:
+        value = request.headers.get(header, "").split(",")[0].strip()
+        if value:
+            return value
     return request.client.host if request.client else "unknown"
 
 
@@ -156,7 +182,7 @@ def require_role(min_role: str):
         principal = authenticate(request, api_key, bearer)
         if ROLE_RANK.get(principal.role, 0) < ROLE_RANK[min_role]:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=f"This action requires the '{min_role}' role.")
-        if not rate_limiter.is_allowed(principal.client_id):
+        if not _rate_allowed(principal.client_id):
             raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="Rate limit exceeded.")
         request.state.principal = principal
         return principal
@@ -172,5 +198,9 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        if not request.url.path.startswith(("/docs", "/redoc")):  # Swagger UI loads from a CDN
+            response.headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
+        if request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https":
+            response.headers["Strict-Transport-Security"] = "max-age=63072000; includeSubDomains"
         response.headers["Cache-Control"] = response.headers.get("Cache-Control", "no-store")
         return response

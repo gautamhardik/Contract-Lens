@@ -14,6 +14,8 @@ import re
 from src.models.canonical import CanonicalDocument, CanonicalBlock
 from src.models.intelligence import ContractIntelligence, ContractParty
 from src.agent.understanding import CanonicalRole, RoleResolutionStatus
+from src.catalog.doc_resolver import is_amendment_document
+from src.temporal.dates import parse_contract_date
 
 
 # ==============================================================================
@@ -114,8 +116,8 @@ class LayeredRoleResolver:
                 p1, p2 = parties[0], parties[1]
                 if p1 not in resolved and p2 not in resolved:
                     # Who provides the services is read from the contract ("X shall perform
-                    # the Services"). Party order is only a last resort: it put Access, the
-                    # service provider in the Access-E*TRADE MSA, down as the customer.
+                    # the Services"). Party order is only a last resort: it can put the
+                    # service provider down as the customer when the customer is named first.
                     provider = cls._provider_by_evidence(doc, preamble_text, p1, p2)
                     if provider == p1:
                         resolved[p1] = CanonicalRole.SERVICE_PROVIDER
@@ -202,6 +204,12 @@ class LayeredRoleResolver:
 # 2. COMPOSITE AMENDMENT RESOLVER WITH TELEMETRY
 # ==============================================================================
 
+_GENERIC_TITLE_WORDS = {"agreement", "contract", "amendment", "amended", "restated", "first", "second",
+                        "third", "this", "that", "with", "between", "provisions", "standard"}
+# "the Master Supply Agreement", "that certain Software License Agreement"
+_AGREEMENT_NAME = re.compile(r"((?:[A-Z][\w&\-]*\s+){1,6}Agreement)\b")
+
+
 class CompositeAmendmentResolver:
     """Resolves parent-amendment pairs using 5-component composite scoring.
     
@@ -227,7 +235,7 @@ class CompositeAmendmentResolver:
         # Check if this document is an amendment
         ctype = (amend_intel.contract_type.normalized_value or amend_intel.contract_type.raw_value or "").lower() if amend_intel.contract_type else ""
         fname = amend_doc.filename.lower()
-        if "amend" not in ctype and "amend" not in fname and not amend_intel.amendment_facts:
+        if not is_amendment_document(fname, ctype):
             return None, {"status": "NOT_AN_AMENDMENT"}
 
         amend_parties = {p.name.lower().strip() for p in amend_intel.parties} if amend_intel.parties else set()
@@ -243,8 +251,8 @@ class CompositeAmendmentResolver:
             
             cand_fname = cand_doc.filename.lower()
             cand_ctype = (cand_intel.contract_type.normalized_value or cand_intel.contract_type.raw_value or "").lower() if cand_intel.contract_type else ""
-            if "amend" in cand_fname or "amend" in cand_ctype:
-                continue
+            if is_amendment_document(cand_fname, cand_ctype):
+                continue  # an amendment is not a parent ("Amended and Restated" agreements are)
 
             cand_parties = {p.name.lower().strip() for p in cand_intel.parties} if cand_intel.parties else set()
 
@@ -259,13 +267,17 @@ class CompositeAmendmentResolver:
 
             # 2. Recital / Defined agreement reference match
             recital_score = 0.0
-            cand_clean_title = re.sub(r'[\(\)\-\_\.pdf]', ' ', cand_doc.filename).strip().lower()
-            cand_words = [w for w in cand_clean_title.split() if len(w) > 3 and w not in ["agreement", "contract"]]
-            if any(w in amend_text.lower() for w in cand_words):
+            cand_clean_title = re.sub(r"[()\-_.]", " ", re.sub(r"\.pdf$", "", cand_doc.filename, flags=re.I)).strip().lower()
+            cand_words = [w for w in cand_clean_title.split() if len(w) > 3 and w not in _GENERIC_TITLE_WORDS]
+            amend_lower = amend_text.lower()
+            if any(re.search(rf"\b{re.escape(w)}\b", amend_lower) for w in cand_words):
                 recital_score = 1.0
-            if re.search(r'Master\s+Services\s+Agreement|Supply\s+Agreement', amend_text, re.IGNORECASE):
-                if any(w in cand_fname for w in ["msa", "supply", "agreement"]):
-                    recital_score = max(recital_score, 0.8)
+            # The amendment names the agreement it amends ("amends the Master Supply
+            # Agreement dated ..."): compare that name with the candidate's type and title.
+            referenced = " ".join(m.group(1).lower() for m in _AGREEMENT_NAME.finditer(amend_text))
+            cand_type_words = set(re.findall(r"[a-z]{4,}", cand_ctype + " " + cand_clean_title)) - _GENERIC_TITLE_WORDS
+            if referenced and cand_type_words & set(re.findall(r"[a-z]{4,}", referenced)):
+                recital_score = max(recital_score, 0.8)
 
             # 3. Title similarity (keyword overlap)
             title_score = 0.0
@@ -276,9 +288,9 @@ class CompositeAmendmentResolver:
 
             # 4. Date chronology (Parent <= Amendment)
             date_score = 0.7  # neutral default
-            p_eff = cand_intel.effective_date.normalized_value if (cand_intel.effective_date and cand_intel.effective_date.is_found) else None
-            a_eff = amend_intel.effective_date.normalized_value if (amend_intel.effective_date and amend_intel.effective_date.is_found) else None
-            if p_eff and a_eff:
+            p_eff = parse_contract_date(cand_intel.effective_date.normalized_value) if (cand_intel.effective_date and cand_intel.effective_date.is_found) else None
+            a_eff = parse_contract_date(amend_intel.effective_date.normalized_value) if (amend_intel.effective_date and amend_intel.effective_date.is_found) else None
+            if p_eff and a_eff:  # real dates: comparing the raw strings ordered them alphabetically
                 date_score = 1.0 if p_eff <= a_eff else 0.2
 
             # 5. Modification language ("amends", "replaces", "deletes")
@@ -376,11 +388,8 @@ class ContractCatalog:
         # 2. Derive parent-child amendment relationships via composite scoring
         for did, doc in documents.items():
             intel = intelligences.get(did)
-            is_amend = False
-            if intel and intel.contract_type and "amend" in (intel.contract_type.normalized_value or "").lower():
-                is_amend = True
-            elif "amend" in doc.filename.lower():
-                is_amend = True
+            ctype = (intel.contract_type.normalized_value or intel.contract_type.raw_value or "") if (intel and intel.contract_type) else ""
+            is_amend = is_amendment_document(doc.filename, ctype)
 
             if is_amend:
                 parent_id, telem = CompositeAmendmentResolver.resolve_parent_candidate(

@@ -1,6 +1,7 @@
 """Targeted tests for ContractIntelligence and Hybrid Extraction (Phase 5 & 6).
 """
 
+from pathlib import Path
 import os
 import re
 import pytest
@@ -17,7 +18,7 @@ from src.ingestion.reconstructor import StructuralReconstructor
 from src.ingestion.extractor import ContractIntelligenceExtractor
 
 
-RAW_DIR = r"c:\Users\hiten\Downloads\ContractLens\Data\raw"
+RAW_DIR = str(Path(__file__).resolve().parent.parent / "Data" / "raw")
 
 
 def get_raw_path(needle: str) -> str:
@@ -90,7 +91,7 @@ class TestExtractionEngine:
 
         # Effective date ground truth: June 1, 2005
         assert intel.effective_date.is_found
-        assert "June" in intel.effective_date.normalized_value and "2005" in intel.effective_date.normalized_value
+        assert intel.effective_date.normalized_value == "2005-06-01"  # ISO 8601 (raw: June 1, 2005)
         assert intel.effective_date.evidence is not None
         assert intel.effective_date.evidence.page_number == 1
 
@@ -126,7 +127,7 @@ class TestExtractionEngine:
         assert intel.contract_type.normalized_value == "Master Services Agreement"
         # Effective date ground truth: October 6, 2015
         assert intel.effective_date.is_found
-        assert "October" in intel.effective_date.normalized_value and "2015" in intel.effective_date.normalized_value
+        assert intel.effective_date.normalized_value == "2015-10-06"  # ISO 8601 (raw: October 6, 2015)
         # Notice in Turtle Beach is redacted ([*****]), so termination notice is not found or unstated
         assert not intel.termination_notice.is_found
 

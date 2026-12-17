@@ -27,6 +27,9 @@ from src.graph.models import (
 )
 
 
+from src.catalog.doc_resolver import is_amendment_document
+
+
 class KnowledgeGraphBuilder:
     """Deterministic constructor assembling KnowledgeGraph instances from structured extractions."""
 
@@ -73,7 +76,8 @@ class KnowledgeGraphBuilder:
 
             # 1. Contract Node
             contract_node_id = f"contract_{doc_id}"
-            is_amendment = (intel and intel.contract_type.is_found and "amendment" in (intel.contract_type.normalized_value or "").lower()) or ("amendment" in doc.filename.lower())
+            is_amendment = is_amendment_document(
+                doc.filename, (intel.contract_type.normalized_value or "") if (intel and intel.contract_type.is_found) else "")
             
             node_type = NodeType.AMENDMENT if is_amendment else NodeType.CONTRACT
             c_node = GraphNode(
@@ -349,38 +353,43 @@ class KnowledgeGraphBuilder:
                 ))
                 fact_counter += 1
 
-        # 10. Cross-Document Amendment Linkage (e.g. Access-E*TRADE doc_02 -> doc_03)
-        # Check known corpus manifest relationships
+        # 10. Cross-Document Amendment Linkage: each amendment is linked to the parent
+        #     agreement the composite resolver picks (party overlap, the agreement named
+        #     in the recitals, title similarity, date order). No link when it is unsure.
+        from src.catalog.catalog import CompositeAmendmentResolver
+        docs_by_id = {d.document_id: d for d in documents}
         for doc in documents:
-            if "amendment" in doc.filename.lower() and "access" in doc.filename.lower():
-                # doc_02 amends doc_03
-                src_nid = f"contract_{doc.document_id}"
-                tgt_nid = "contract_doc_03"
-                if src_nid in graph.nodes and tgt_nid in graph.nodes:
-                    edge_id = f"edge_{edge_counter:04d}"
-                    edge_counter += 1
-                    graph.add_edge(GraphEdge(
-                        edge_id=edge_id,
-                        source_node_id=src_nid,
-                        relationship=EdgeType.AMENDS,
-                        target_node_id=tgt_nid,
-                        properties={"type": "amends"},
-                        evidence=graph.nodes[src_nid].evidence,
-                        document_id=doc.document_id
-                    ))
+            src_nid = f"contract_{doc.document_id}"
+            if src_nid not in graph.nodes:
+                continue
+            parent_id, _ = CompositeAmendmentResolver.resolve_parent_candidate(
+                amend_doc_id=doc.document_id, documents=docs_by_id, intelligences=intel_map)
+            tgt_nid = f"contract_{parent_id}" if parent_id else None
+            if tgt_nid and tgt_nid in graph.nodes:
+                edge_id = f"edge_{edge_counter:04d}"
+                edge_counter += 1
+                graph.add_edge(GraphEdge(
+                    edge_id=edge_id,
+                    source_node_id=src_nid,
+                    relationship=EdgeType.AMENDS,
+                    target_node_id=tgt_nid,
+                    properties={"type": "amends"},
+                    evidence=graph.nodes[src_nid].evidence,
+                    document_id=doc.document_id
+                ))
 
-                    # Reciprocal edge: Parent -> HAS_AMENDMENT -> Child
-                    edge_id = f"edge_{edge_counter:04d}"
-                    edge_counter += 1
-                    graph.add_edge(GraphEdge(
-                        edge_id=edge_id,
-                        source_node_id=tgt_nid,
-                        relationship=EdgeType.HAS_AMENDMENT,
-                        target_node_id=src_nid,
-                        properties={"type": "amended_by"},
-                        evidence=graph.nodes[src_nid].evidence,
-                        document_id=doc.document_id
-                    ))
+                # Reciprocal edge: Parent -> HAS_AMENDMENT -> Child
+                edge_id = f"edge_{edge_counter:04d}"
+                edge_counter += 1
+                graph.add_edge(GraphEdge(
+                    edge_id=edge_id,
+                    source_node_id=tgt_nid,
+                    relationship=EdgeType.HAS_AMENDMENT,
+                    target_node_id=src_nid,
+                    properties={"type": "amended_by"},
+                    evidence=graph.nodes[src_nid].evidence,
+                    document_id=doc.document_id
+                ))
 
         graph.metadata = {
             "total_nodes": len(graph.nodes),

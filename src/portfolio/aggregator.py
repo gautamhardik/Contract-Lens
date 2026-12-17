@@ -1,15 +1,17 @@
 """Portfolio Intelligence and Cross-Contract Aggregator for ContractLens (Phases 23 & 24).
 
-Aggregates structured metrics and contractual intelligence across all 18 corpus documents:
+Aggregates structured metrics and contractual intelligence across the loaded contracts:
 - Portfolio overview KPIs: total contracts, total counterparties, total obligations, total pages.
 - Governing law distribution (e.g. Delaware, Texas, California, etc.).
 - Payment term distribution (Net 30, Net 60, etc.).
-- Expiration timeline & upcoming milestone calendar (next 30/60/90/180 days).
+- Upcoming dated milestones (today to `horizon_days` ahead, default 180), soonest first.
 - Counterparty relationship matrix.
 """
 
 from typing import List, Dict, Any, Optional
-from datetime import datetime
+from datetime import date, datetime, timezone
+
+from src.temporal.dates import parse_contract_date
 from pydantic import BaseModel, Field
 
 from src.models.canonical import CanonicalDocument, EvidenceReference
@@ -32,6 +34,8 @@ class MilestoneSummary(BaseModel):
     title: str
     date_or_trigger: str
     is_fixed_date: bool
+    due_date: Optional[str] = None      # ISO date
+    days_until: Optional[int] = None    # from PortfolioOverview.as_of
     evidence: Optional[EvidenceReference] = None
 
 
@@ -45,6 +49,8 @@ class PortfolioOverview(BaseModel):
     counterparties: List[CounterpartySummary]
     upcoming_milestones: List[MilestoneSummary]
     contracts_metadata: List[Dict[str, Any]]
+    as_of: Optional[str] = None             # date the milestone window was computed for (UTC)
+    milestone_horizon_days: int = 180
 
 
 class PortfolioAggregator:
@@ -57,6 +63,8 @@ class PortfolioAggregator:
         intelligence_docs: Dict[str, ContractIntelligence],
         obligations: List[ContractObligation],
         events: List[LifecycleEvent],
+        today: Optional[date] = None,
+        horizon_days: int = 180,
     ) -> PortfolioOverview:
         """Compute portfolio-level statistics with full provenance retention."""
         total_contracts = len(canonical_docs)
@@ -121,9 +129,18 @@ class PortfolioAggregator:
             for name, dids in sorted(party_contracts.items(), key=lambda x: len(x[1]), reverse=True)
         ]
 
-        # Milestone Summaries
+        # Upcoming milestones: dated events from today to the horizon, soonest first.
+        # Events without a calendar date (triggers such as "30 days after notice")
+        # cannot be placed on a calendar and are not listed here.
+        today = today or datetime.now(timezone.utc).date()
         milestones: List[MilestoneSummary] = []
         for ev in events:
+            due = parse_contract_date(ev.date_or_trigger) if ev.is_fixed_date else None
+            if due is None:
+                continue
+            days_until = (due - today).days
+            if not 0 <= days_until <= horizon_days:
+                continue
             milestones.append(MilestoneSummary(
                 event_id=ev.event_id,
                 document_id=ev.evidence.document_id if ev.evidence else "unknown",
@@ -132,8 +149,11 @@ class PortfolioAggregator:
                 title=ev.title,
                 date_or_trigger=ev.date_or_trigger,
                 is_fixed_date=ev.is_fixed_date,
+                due_date=due.isoformat(),
+                days_until=days_until,
                 evidence=ev.evidence,
             ))
+        milestones.sort(key=lambda m: m.days_until)
 
         return PortfolioOverview(
             total_contracts=total_contracts,
@@ -145,4 +165,6 @@ class PortfolioAggregator:
             counterparties=counterparties,
             upcoming_milestones=milestones,
             contracts_metadata=contracts_metadata,
+            as_of=today.isoformat(),
+            milestone_horizon_days=horizon_days,
         )

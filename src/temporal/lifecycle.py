@@ -124,7 +124,7 @@ class LifecycleEventEngine:
                         event_id=f"evt_{doc.document_id}_{event_counter:03d}",
                         event_type=LifecycleEventType.RECURRING_OBLIGATION,
                         title=f"Recurring Obligation: {ob.action[:50]}",
-                        description=f"{ob.actor} shall {ob.action} ({ob.temporal.recurrence.frequency.value if ob.temporal.recurrence else 'recurring'}).",
+                        description=f"{ob.actor} {ob.action} ({ob.temporal.recurrence.frequency.value if ob.temporal.recurrence else 'recurring'}).",
                         date_or_trigger=ob.temporal.raw_expression,
                         is_fixed_date=False,
                         evidence=ob.evidence,

@@ -36,7 +36,7 @@ from src.ingestion.obligation_extractor import ObligationExtractor
 import os
 import re
 
-RAW_DIR = r"c:\Users\hiten\Downloads\ContractLens\Data\raw"
+RAW_DIR = str(Path(__file__).resolve().parent.parent / "Data" / "raw")
 
 
 def get_raw_path(needle: str) -> str:

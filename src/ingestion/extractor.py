@@ -23,6 +23,9 @@ from src.models.intelligence import (
 )
 
 
+from src.temporal.dates import iso_or_none
+
+
 class ContractIntelligenceExtractor:
     """Extracts structured intelligence from CanonicalDocument blocks."""
 
@@ -46,32 +49,26 @@ class ContractIntelligenceExtractor:
         re.IGNORECASE
     )
 
-    # Governing law cues
+    # Governing law cues. The jurisdiction must be capitalised: with IGNORECASE on the
+    # name, "State of Delaware without regard..." was read as "Delaware without".
     GOVERNING_LAW_CUES = re.compile(
-        r'(?:governed\s+by[^\.\;]{1,80}?(?:laws\s+of\s+)?(?:the\s+State\s+of\s+|the\s+Commonwealth\s+of\s+|the\s+Province\s+of\s+)([A-Z][a-z]+(?:\s+[A-Z][a-z]+)?))',
-        re.IGNORECASE
+        r'(?i:governed\s+by[^\.\;]{1,80}?laws?\s+of\s+(?:the\s+)?(?:State\s+of\s+|Commonwealth\s+of\s+|Province\s+of\s+)?)'
+        r'([A-Z][a-z]+(?:\s+(?:of\s+|and\s+)?[A-Z][a-z]+){0,2})'
     )
 
-    # Payment term cues
+    _NUM = r'(\d{1,3}|[a-z]+(?:[\s-][a-z]+){0,3}?)\s*(?:\((\d{1,3})\))?'
+    # Payment term cues: "Net 30", "net thirty (30) days", "payable within 45 days"
     NET_PAYMENT_CUES = re.compile(
-        r'\b(?:within|payable\s+within|net)\s+(thirty|forty-five|sixty|ninety|\d{1,3})\s*(?:\((\d{1,3})\))?\s*(?:calendar\s+)?days?\b',
+        r'\bnet\s*(\d{1,3})\b|\b(?:within|payable\s+within|due\s+within|net)\s+' + _NUM + r'\s*(?:calendar\s+)?days?\b',
         re.IGNORECASE
     )
 
     # Termination notice cues
     TERMINATION_NOTICE_CUES = re.compile(
-        r'\b(?:written\s+notice\s+of|prior\s+written\s+notice\s+of|at\s+least)\s+(thirty|forty-five|sixty|ninety|\d{1,3})\s*(?:\((\d{1,3})\))?\s*(?:calendar\s+)?days?\b',
+        r'\b(?:written\s+notice\s+of|prior\s+written\s+notice\s+of|at\s+least)\s+' + _NUM + r'\s*(?:calendar\s+)?days?\b',
         re.IGNORECASE
     )
 
-    WORD_TO_NUM = {
-        "thirty": 30,
-        "forty-five": 45,
-        "sixty": 60,
-        "ninety": 90,
-        "fifteen": 15,
-        "ten": 10
-    }
 
     def extract(self, doc: CanonicalDocument) -> ContractIntelligence:
         """Runs full extraction pipeline on the canonical document."""
@@ -84,7 +81,9 @@ class ContractIntelligenceExtractor:
         governing_law = self._extract_governing_law(doc, clean_blocks)
         payment_terms = self._extract_payment_terms(doc, clean_blocks)
         termination_notice = self._extract_termination_notice(doc, clean_blocks)
-        amendment_facts = self._extract_amendment_facts(doc, clean_blocks)
+        _ct = self._classify_contract_type(doc)
+        amendment_facts = self._extract_amendment_facts(
+            doc, clean_blocks, (_ct.normalized_value or _ct.raw_value or "") if _ct.is_found else "")
         referenced_schedules = self._extract_referenced_schedules(clean_blocks)
 
         contract_type = self._classify_contract_type(doc)
@@ -151,12 +150,13 @@ class ContractIntelligenceExtractor:
                 # Search across whole block if cue is present
                 for p in self.DATE_PATTERNS:
                     d_match = p.search(t)
-                    if d_match:
+                    iso = iso_or_none(d_match.group(0)) if d_match else None
+                    if iso:  # a complete, valid date; normalized to ISO 8601
                         raw_date_str = d_match.group(0)
                         return ExtractedField[str](
                             field_name="effective_date",
                             raw_value=raw_date_str,
-                            normalized_value=raw_date_str,
+                            normalized_value=iso,
                             confidence=0.92,
                             extraction_method=ExtractionMethod.DETERMINISTIC_REGEX,
                             evidence=b.to_evidence_ref(doc.filename),
@@ -173,12 +173,13 @@ class ContractIntelligenceExtractor:
                 if cue_match:
                     for p in self.DATE_PATTERNS:
                         d_match = p.search(b.normalized_text)
-                        if d_match:
+                        iso = iso_or_none(d_match.group(0)) if d_match else None
+                        if iso:
                             raw_d = d_match.group(0)
                             return ExtractedField[str](
                                 field_name="expiration_date",
                                 raw_value=raw_d,
-                                normalized_value=raw_d,
+                                normalized_value=iso,
                                 confidence=0.85,
                                 extraction_method=ExtractionMethod.DETERMINISTIC_REGEX,
                                 evidence=b.to_evidence_ref(doc.filename),
@@ -226,31 +227,45 @@ class ContractIntelligenceExtractor:
         return ExtractedField[str].not_found("governing_law")
 
     def _extract_payment_terms(self, doc: CanonicalDocument, blocks: List[CanonicalBlock]) -> ExtractedField[PaymentTerms]:
-        """Extracts payment term days (e.g. Net 30, within 30 days of receipt)."""
+        """Extracts payment term days (e.g. Net 30, within 30 days of receipt of invoice)."""
         for b in blocks:
-            if any(k in b.normalized_text.lower() for k in ["invoice", "payable", "payment", "net 30", "net 45", "net 60"]):
-                m = self.NET_PAYMENT_CUES.search(b.normalized_text)
-                if m:
-                    val_str = m.group(2) or m.group(1)
-                    num_days = self._parse_num_days(val_str)
-                    if num_days:
-                        payment_obj = PaymentTerms(
-                            payment_type=f"Net {num_days}" if num_days else "Custom",
-                            payment_days=num_days,
-                            raw_text=m.group(0),
-                            evidence=b.to_evidence_ref(doc.filename)
-                        )
-                        return ExtractedField[PaymentTerms](
-                            field_name="payment_terms",
-                            raw_value=m.group(0),
-                            normalized_value=payment_obj,
-                            confidence=0.90,
-                            extraction_method=ExtractionMethod.DETERMINISTIC_REGEX,
-                            evidence=b.to_evidence_ref(doc.filename),
-                            is_found=True
-                        )
+            low = b.normalized_text.lower()
+            if not re.search(r"\binvoice|\bpayable\b|\bpayment|\bnet\s*\d", low):
+                continue
+            for m in self.NET_PAYMENT_CUES.finditer(b.normalized_text):
+                # The sentence holding the period must be about paying, not about curing a
+                # breach or giving notice ("within 30 days" also appears there).
+                sentence = self._sentence_around(b.normalized_text, m.start()).lower()
+                if not re.search(r"\binvoice|\bpay|\bnet\s*\d|\bremit", sentence):
+                    continue
+                if re.search(r"\bcure|\bbreach|terminat|\bnotice\b", sentence) and "invoice" not in sentence:
+                    continue
+                num_days = int(m.group(1)) if m.group(1) else self._parse_num_days(m.group(3) or m.group(2) or "")
+                if num_days:
+                    payment_obj = PaymentTerms(
+                        payment_type=f"Net {num_days}",
+                        payment_days=num_days,
+                        raw_text=m.group(0),
+                        evidence=b.to_evidence_ref(doc.filename)
+                    )
+                    return ExtractedField[PaymentTerms](
+                        field_name="payment_terms",
+                        raw_value=m.group(0),
+                        normalized_value=payment_obj,
+                        confidence=0.90,
+                        extraction_method=ExtractionMethod.DETERMINISTIC_REGEX,
+                        evidence=b.to_evidence_ref(doc.filename),
+                        is_found=True
+                    )
 
         return ExtractedField[PaymentTerms].not_found("payment_terms")
+
+    @staticmethod
+    def _sentence_around(text: str, pos: int) -> str:
+        start = max(text.rfind(". ", 0, pos), text.rfind("; ", 0, pos))
+        end_candidates = [i for i in (text.find(". ", pos), text.find("; ", pos)) if i != -1]
+        end = min(end_candidates) if end_candidates else len(text)
+        return text[start + 1 if start != -1 else 0:end + 1]
 
     def _extract_termination_notice(self, doc: CanonicalDocument, blocks: List[CanonicalBlock]) -> ExtractedField[TerminationNotice]:
         """Extracts termination notice period in days."""
@@ -258,10 +273,10 @@ class ContractIntelligenceExtractor:
             if any(k in b.normalized_text.lower() for k in ["termination", "terminate"]):
                 m = self.TERMINATION_NOTICE_CUES.search(b.normalized_text)
                 if m:
-                    val_str = m.group(2) or m.group(1)
-                    num_days = self._parse_num_days(val_str)
+                    num_days = self._parse_num_days(m.group(2) or m.group(1))
                     if num_days:
-                        term_type = "Convenience" if "convenience" in b.normalized_text.lower() else "Standard / Breach"
+                        sentence = self._sentence_around(b.normalized_text, m.start()).lower()
+                        term_type = "Convenience" if "convenience" in sentence else "Standard / Breach"
                         notice_obj = TerminationNotice(
                             notice_days=num_days,
                             termination_type=term_type,
@@ -364,42 +379,56 @@ class ContractIntelligenceExtractor:
 
         return parties
 
-    def _extract_amendment_facts(self, doc: CanonicalDocument, blocks: List[CanonicalBlock]) -> List[AmendmentFact]:
-        """Extracts declared modifications if the document is an amendment."""
-        facts: List[AmendmentFact] = []
+    _SECTION_REF = r'((?:Section|Article|Paragraph|Clause)\s+[0-9A-Z][0-9A-Za-z\.]*(?:\s*\([a-z0-9]+\))?)'
+    _OF_AGREEMENT = r'(?:\s+of\s+(?:the|that\s+certain)\s+(?:[\w&\-]+\s+){0,5}?Agreement)?'
+    AMEND_REPLACE = re.compile(
+        _SECTION_REF + _OF_AGREEMENT + r'\s*,?\s+(?:is|are|shall\s+be)\s+(?:hereby\s+)?'
+        r'(?:deleted\s+in\s+(?:its|their)\s+entirety\s+and\s+(?:the\s+following\s+shall\s+be\s+inserted|replaced)'
+        r'|deleted\s+and\s+replaced|amended\s+and\s+restated|amended\s+to\s+read|replaced)',
+        re.IGNORECASE)
+    AMEND_ADD = re.compile(
+        _SECTION_REF + _OF_AGREEMENT + r'\s*,?\s+(?:is|shall\s+be)\s+(?:hereby\s+)?amended\s+by\s+(?:adding|inserting)',
+        re.IGNORECASE)
 
+    def _extract_amendment_facts(self, doc: CanonicalDocument, blocks: List[CanonicalBlock],
+                                 contract_type: str = "") -> List[AmendmentFact]:
+        """Extracts declared modifications, only for documents that are amendments.
+
+        "remain in full force and effect" also appears in ordinary severability clauses,
+        so it is read as an amendment confirmation only inside an amendment.
+        """
+        from src.catalog.doc_resolver import is_amendment_document
+        if not is_amendment_document(doc.filename, contract_type):
+            return []
+        facts: List[AmendmentFact] = []
+        confirmed = False
         for b in blocks:
             t = b.normalized_text
-            # Check delete and replace
-            m_del = re.search(r'(Section\s+[0-9\.]+)\s+of\s+the\s+Agreement\s+shall\s+be\s+deleted\s+in\s+its\s+entirety\s+and\s+the\s+following\s+shall\s+be\s+inserted', t, re.IGNORECASE)
-            if m_del:
-                sec = m_del.group(1)
+            for m in self.AMEND_REPLACE.finditer(t):
+                sec = m.group(1)
                 facts.append(AmendmentFact(
                     action="DELETE_AND_REPLACE",
                     target_section=sec,
-                    summary=f"Replaces {sec} in its entirety.",
-                    raw_text=t[:120],
+                    summary=f"Replaces {sec}.",
+                    raw_text=t[:240],
                     evidence=b.to_evidence_ref(doc.filename)
                 ))
-            # Check additions (e.g. insurance)
-            m_add = re.search(r'(Section\s+[0-9\.]+)\s+of\s+the\s+Agreement\s+shall\s+be\s+amended\s+by\s+adding\s+the\s+following\s+insurance\s+coverage', t, re.IGNORECASE)
-            if m_add:
-                sec = m_add.group(1)
+            for m in self.AMEND_ADD.finditer(t):
+                sec = m.group(1)
                 facts.append(AmendmentFact(
                     action="ADD_COVERAGE",
                     target_section=sec,
-                    summary=f"Adds insurance coverage requirement to {sec}.",
-                    raw_text=t[:120],
+                    summary=f"Adds new text to {sec}.",
+                    raw_text=t[:240],
                     evidence=b.to_evidence_ref(doc.filename)
                 ))
-            # Check full force confirmation
-            m_force = re.search(r'remain\s+in\s+full\s+force\s+and\s+effect', t, re.IGNORECASE)
-            if m_force:
+            if not confirmed and re.search(r'remain\s+(?:unchanged\s+and\s+)?in\s+full\s+force\s+and\s+effect', t, re.IGNORECASE):
+                confirmed = True
                 facts.append(AmendmentFact(
                     action="CONFIRM_FULL_FORCE",
                     target_section="General",
                     summary="Confirms unamended provisions of base agreement remain in full force and effect.",
-                    raw_text=t[:120],
+                    raw_text=t[:240],
                     evidence=b.to_evidence_ref(doc.filename)
                 ))
 
@@ -437,7 +466,6 @@ class ContractIntelligenceExtractor:
 
     def _parse_num_days(self, val_str: str) -> Optional[int]:
         """Normalizes day representations into integer."""
-        val_clean = val_str.strip().lower()
-        if val_clean.isdigit():
-            return int(val_clean)
-        return self.WORD_TO_NUM.get(val_clean, None)
+        from src.temporal.engine import words_to_int
+        n = words_to_int(val_str or "")
+        return n if n and n <= 999 else None

@@ -19,17 +19,24 @@ from src.models.amendment import (
 )
 
 
+def _section_ref(sec_key: str) -> "re.Pattern[str]":
+    """'Section 3' or a leading '3.' / '3 ' for section 3, but not 13.1, 3.2 or Section 30."""
+    k = re.escape(sec_key)
+    return re.compile(rf"(?:\bSection\s+{k}(?!\d)(?!\.\d)|^\s*{k}(?:\.(?!\d)|\s))", re.IGNORECASE)
+
+
 class AmendmentIntelligenceEngine:
     """Deterministic comparison engine analyzing contractual amendments against parent agreements."""
 
-    # Conservative, grounded operational impact mappings
-    IMPACT_DICTIONARY = {
-        "1.2": "Price calculation and Scope of Work compensation terms replaced.",
-        "3": "Contract duration and term provisions replaced.",
-        "6": "Payment terms and invoicing mechanics replaced.",
-        "15.4": "Additional Errors & Omissions (E&O) insurance coverage requirement added.",
-        "general": "Unamended terms remain binding and in full force and effect.",
-    }
+    @staticmethod
+    def describe_impact(change_type: "AmendmentChangeType", section_label: str, section_title: str) -> str:
+        """Plain description of a change, built only from what was extracted."""
+        where = section_label if section_title in ("", "General", section_label) else f"{section_label} ({section_title})"
+        if change_type == AmendmentChangeType.ADD_COVERAGE:
+            return f"Coverage added in {where}."
+        if change_type == AmendmentChangeType.CONFIRM_FULL_FORCE:
+            return "Terms not amended remain in full force and effect."
+        return f"{where} replaced by the amendment text."
 
     def __init__(
         self,
@@ -72,13 +79,17 @@ class AmendmentIntelligenceEngine:
         if not parent_doc:
             return None
 
-        # Check recital evidence for provenance
+        # Recital that names the amended agreement: a block in the first pages that
+        # mentions amending and refers to an agreement by name.
         recital_evidence = None
+        parent_words = {w for w in re.findall(r"[a-z]{4,}", parent_doc.filename.lower())
+                        if w not in ("agreement", "amendment", "contract")}
         for p in amend_doc.pages[:2]:
             for b in p.blocks:
                 t = b.normalized_text
-                m = re.search(r'Master\s+Services\s+Agreement|Supply\s+Agreement', t, re.IGNORECASE)
-                if m:
+                tl = t.lower()
+                if "amend" in tl and re.search(r"\bagreement\b", tl) and (
+                        not parent_words or any(w in tl for w in parent_words)):
                     recital_evidence = b.to_evidence_ref(amend_doc.filename)
                     break
             if recital_evidence:
@@ -158,9 +169,10 @@ class AmendmentIntelligenceEngine:
                     sec_title = title_m.group(1).strip()
             elif sec_key != "general":
                 # Fallback search across parent blocks
+                sec_rx = _section_ref(sec_key)
                 for p in parent_doc.pages:
                     for b in p.blocks:
-                        if f"{sec_key}." in b.normalized_text or f"Section {sec_key}" in b.normalized_text:
+                        if sec_rx.search(b.normalized_text):
                             parent_ev = b.to_evidence_ref(parent_doc.filename)
                             before_text = b.normalized_text
                             sec_title = f"Section {sec_key}"
@@ -171,13 +183,14 @@ class AmendmentIntelligenceEngine:
             # Find after text from amendment document
             after_text = af.raw_text
             if amend_doc:
+                sec_rx = _section_ref(sec_key)
                 for p in amend_doc.pages:
                     for b in p.blocks:
-                        if f"Section {sec_key}" in b.normalized_text and "shall be" in b.normalized_text:
+                        if sec_key != "general" and sec_rx.search(b.normalized_text) and "shall be" in b.normalized_text:
                             after_text = b.normalized_text
                             break
 
-            impact = self.IMPACT_DICTIONARY.get(sec_key, f"Modifications made to {sec_raw}.")
+            impact = self.describe_impact(change_type, sec_raw, sec_title)
 
             changes.append(StructuredAmendmentChange(
                 change_id=f"change_{change_idx:02d}",
@@ -190,7 +203,8 @@ class AmendmentIntelligenceEngine:
                 impact_summary=impact,
                 parent_evidence=parent_ev,
                 amendment_evidence=af.evidence,
-                is_superseded=(change_type != AmendmentChangeType.CONFIRM_FULL_FORCE),
+                # Only a replaced section is superseded; added coverage adds to the parent.
+                is_superseded=(change_type == AmendmentChangeType.DELETE_AND_REPLACE),
             ))
             change_idx += 1
 

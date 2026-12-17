@@ -74,14 +74,14 @@ export default function AmendmentsView({ amendmentData, onLoadDefaultComparison 
       ) : (
         <div className="glass-panel" style={{ padding: '40px', textAlign: 'center' }}>
           <p style={{ color: 'var(--text-secondary)' }}>
-            Select an amendment contract from the sidebar (e.g. <code>Access-E-TRADE Amendment</code>) to view structured version diffs.
+            Open an amendment (or an agreement that has one) from the sidebar to compare it section by section with the agreement it changes.
           </p>
           <button
             onClick={onLoadDefaultComparison}
             className="btn-primary"
             style={{ marginTop: '16px' }}
           >
-            Load Access-E*TRADE Amendment Diff
+            Compare this contract with its amendment or parent
           </button>
         </div>
       )}

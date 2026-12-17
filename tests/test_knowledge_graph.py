@@ -85,6 +85,15 @@ def _make_dummy_evidence(doc_id: str, filename: str, page: int = 1, block_id: st
     )
 
 
+
+def _shared_parties(doc_id: str, filename: str) -> list:
+    """An amendment and its parent agreement name the same parties."""
+    ev = _make_dummy_evidence(doc_id, filename)
+    return [
+        ContractParty(name="Northwind Traders, Inc.", role="Provider", raw_text="Northwind Traders, Inc.", evidence=ev),
+        ContractParty(name="Contoso Corporation", role="Customer", raw_text="Contoso Corporation", evidence=ev),
+    ]
+
 def _make_dummy_intel(
     doc_id: str,
     filename: str,
@@ -282,14 +291,14 @@ def test_6_lifecycle_event_mapping():
 
 
 def test_7_amendment_to_parent_relationship():
-    parent_doc = _make_dummy_doc("doc_03", "Access-E-TRADE-MSA.pdf")
-    parent_intel = _make_dummy_intel("doc_03", "Access-E-TRADE-MSA.pdf", contract_type="Master Services Agreement")
+    parent_doc = _make_dummy_doc("doc_03", "Northwind-Contoso-MSA.pdf")
+    parent_intel = _make_dummy_intel("doc_03", "Northwind-Contoso-MSA.pdf", parties=_shared_parties("doc_03", "Northwind-Contoso-MSA.pdf"), contract_type="Master Services Agreement")
 
-    amend_doc = _make_dummy_doc("doc_02", "Access-E-TRADE-Amendment.pdf")
-    ev = _make_dummy_evidence("doc_02", "Access-E-TRADE-Amendment.pdf")
+    amend_doc = _make_dummy_doc("doc_02", "Northwind-Contoso-Amendment.pdf")
+    ev = _make_dummy_evidence("doc_02", "Northwind-Contoso-Amendment.pdf")
     amend_intel = _make_dummy_intel(
         "doc_02",
-        "Access-E-TRADE-Amendment.pdf",
+        "Northwind-Contoso-Amendment.pdf", parties=_shared_parties("doc_02", "Northwind-Contoso-Amendment.pdf"),
         contract_type="Amendment",
         amendment_facts=[
             AmendmentFact(

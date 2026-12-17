@@ -61,3 +61,7 @@ test_frontend_dom.py
 DESIGN_RESEARCH.md
 experiments/
 
+
+# Local stand-in for Vercel Blob; Vercel CLI link data
+Data/blob/
+.vercel/

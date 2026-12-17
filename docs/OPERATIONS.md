@@ -5,9 +5,9 @@
 | Endpoint | Auth | Purpose |
 |---|---|---|
 | `GET /healthz` | none | Liveness: process is up. Used by the container `HEALTHCHECK`. |
-| `GET /api/health` | none | Readiness. **503** when the corpus is not loaded or the configured LLM model is not offered by the endpoint. Reports `llm.mode` (`live` / `offline`), `llm.model_check`, `dense_retrieval` backend, `auth` mode, `corpus_load_seconds`, `fallback_answer_rate`. |
-| `GET /metrics` | none (scrape inside the private network) | Prometheus metrics, listed below. |
-| `GET /api/ops/summary` | viewer | JSON: p50/p95 latency, supported / insufficient-evidence / fallback rates, LLM success rate, token totals, last LLM error, last 20 queries. |
+| `GET /api/health` | none (details: admin) | Readiness. Callers without an admin key get only `status`, generic `problems`, and `loaded_documents`; the fields below are for admins. **503** when the corpus is not loaded or the configured LLM model is not offered by the endpoint. Reports `llm.mode` (`live` / `offline`), `llm.model_check`, `dense_retrieval` backend, `auth` mode, `corpus_load_seconds`, `fallback_answer_rate`. |
+| `GET /metrics` | admin (Prometheus `authorization: {credentials: <admin key>}`) | Prometheus metrics, listed below. |
+| `GET /api/ops/summary` | admin | JSON: p50/p95 latency, supported / insufficient-evidence / fallback rates, LLM success rate, token totals, last LLM error, last 20 queries. |
 
 Every response carries `X-Request-ID`; JSON logs (`CONTRACTLENS_LOG_FORMAT=json`) include the same `request_id`.
 

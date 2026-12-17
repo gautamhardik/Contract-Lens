@@ -2,8 +2,8 @@
 
 The previous resolver returned the first document whose party name or filename
 shared any token with the query. With several contracts sharing a counterparty
-(e.g. "Access-E*TRADE MSA", "Access-E*TRADE Amendment", "Software License
-Agreement - ACCESS") it either picked the wrong one or gave up, and retrieval then
+(e.g. "Northwind-Contoso MSA", "Northwind-Contoso Amendment", "Software License
+Agreement - NORTHWIND") it either picked the wrong one or gave up, and retrieval then
 ran over the whole corpus. This resolver scores every document with IDF-weighted
 token overlap (filename + party names) plus document-type cues
 (amendment vs. original, MSA, NDA, ...), and only commits when the winner is clear.
@@ -39,7 +39,7 @@ PARTY_WEIGHT = 2.0
 
 def _norm(text: str) -> str:
     text = text.lower().replace("*", "").replace("’", "'")
-    text = re.sub(r"'s\b", "", text)  # "Access's books" must still match the party "Access"
+    text = re.sub(r"'s\b", "", text)  # "Northwind's books" must still match the party "Northwind"
     return re.sub(r"[^a-z0-9']+", " ", text)
 
 
@@ -47,8 +47,24 @@ def _tokens(text: str) -> Set[str]:
     return {t for t in _norm(text).split() if len(t) >= 3 and t not in _GENERIC}
 
 
+_RESTATED = re.compile(r"amended\s*(?:and|&)\s*restated", re.IGNORECASE)
+_AMENDMENT = re.compile(r"\bamendment\b|\bamending\b|\baddendum\b", re.IGNORECASE)
+
+
+def is_amendment_document(filename: str, contract_type: Optional[str] = None) -> bool:
+    """True for an amendment or addendum to another agreement.
+
+    An "Amended and Restated" agreement replaces its predecessor in full and is a base
+    agreement, not an amendment (it was previously excluded from parent candidates).
+    """
+    for text in (filename or "", contract_type or ""):
+        if _AMENDMENT.search(text) and not _RESTATED.search(text):
+            return True
+    return False
+
+
 def _is_amendment(filename: str) -> bool:
-    return "amend" in filename.lower()
+    return is_amendment_document(filename)
 
 
 def rank_documents(query: str, catalog: Any) -> List[Tuple[str, float]]:
@@ -119,8 +135,8 @@ def resolve_document(query: str, catalog: Any, margin: float = 0.5) -> Optional[
 def plausible_documents(query: str, catalog: Any, rel: float = 0.6, max_docs: int = 4) -> List[str]:
     """Small set of contracts a question could be about when no single one is clear.
 
-    Used to narrow retrieval for questions such as "the Access-E*TRADE Amendment and the
-    original Agreement" (two related documents) or "Access's books and records" (several
+    Used to narrow retrieval for questions such as "the Northwind-Contoso Amendment and the
+    original Agreement" (two related documents) or "Northwind's books and records" (several
     contracts with the same party). Returns [] unless the name evidence is distinctive
     and the candidate set is small, so an incidental word never narrows the search.
     """

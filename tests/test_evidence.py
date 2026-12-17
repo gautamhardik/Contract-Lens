@@ -15,6 +15,7 @@ Tests:
 12. Table evidence verification on table-dense contract.
 """
 
+from pathlib import Path
 import os
 import re
 import pytest
@@ -42,7 +43,7 @@ from src.evidence.validator import EvidenceValidator
 from src.evidence.resolver import EvidenceResolver
 from src.ingestion.reconstructor import StructuralReconstructor
 
-RAW_DIR = r"c:\Users\hiten\Downloads\ContractLens\Data\raw"
+RAW_DIR = str(Path(__file__).resolve().parent.parent / "Data" / "raw")
 
 
 def get_raw_path(needle: str) -> str:

@@ -1,5 +1,12 @@
 # Project Status & Roadmap
 
+> **Accuracy notice (2026-12-18).** The phase results below are a development log, not evidence of accuracy. Corrections from the audit in `docs/AUDIT_FINDINGS.md`:
+> - Phase 16 (RAG 96.97 % grounded, 100 % unanswerable safety) used a scripted mock LLM with retrieval restricted to the correct document.
+> - Phase 22 (adversarial) and the "100 % unanswerable safety" figures are 100 % by construction (refusal-word and citation-existence checks; `src/retrieval/evaluation.py` hardcodes `unans_safe_rate = 1.0`).
+> - Phase 46 ("Zero Hardcoding Eradication") is incomplete: `src/graph/builder.py` still links one amendment to `contract_doc_03` by filename, `src/agent/planner.py` defaults the party to "E*TRADE", and `src/temporal/amendment_engine.py` has a section-number impact dictionary written for one contract.
+> - Extraction and obligation accuracy have no labelled ground truth and have not been measured.
+
+
 Tracks milestone progress, active work, and anti-patterns ("Do Not Redo").
 
 ---

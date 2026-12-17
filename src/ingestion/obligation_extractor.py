@@ -35,6 +35,18 @@ OBLIGATION_SECTION_KEYWORDS = [
 ]
 
 
+_NAME_STOPWORDS = {"inc", "llc", "corp", "corporation", "co", "ltd", "limited", "company", "the", "and",
+                   "of", "l.p", "lp", "plc", "gmbh", "group", "holdings", "international", "services"}
+
+
+def _name_tokens(name: str) -> List[str]:
+    """The full name plus its distinctive words (4+ letters), e.g. "northwind" from
+    "Northwind Traders, Inc."; generic words such as "inc" or "services" are skipped."""
+    low = name.lower().strip()
+    words = [w.strip(".,()") for w in re.split(r"[\s,]+", low)]
+    return [low] + [w for w in words if len(w) >= 4 and w not in _NAME_STOPWORDS]
+
+
 class ObligationExtractor:
     """Extracts strongly-typed ContractObligation records with mandatory provenance."""
 
@@ -74,6 +86,9 @@ class ObligationExtractor:
                     if not modal_match:
                         continue
 
+                    # Position of the sentence inside the block text (None if not found)
+                    offset = text.find(sent)
+
                     # Actor resolution
                     actor, actor_role, counterparty = self._resolve_actors(sent, parties)
 
@@ -93,8 +108,8 @@ class ObligationExtractor:
                         block_id=block.block_id,
                         bbox=block.bbox,
                         section_title=block.section_title,
-                        char_offset_start=0,
-                        char_offset_end=len(sent)
+                        char_offset_start=offset if offset >= 0 else None,
+                        char_offset_end=offset + len(sent) if offset >= 0 else None
                     )
 
                     ob = ContractObligation(
@@ -138,20 +153,23 @@ class ObligationExtractor:
         If ambiguous or unknown, returns 'unresolved' (DO NOT GUESS).
         """
         lower = sentence.lower()
+        # The actor is the subject: the words before the modal verb ("Supplier shall ...").
+        # Matching a party name anywhere in the sentence read "access to records" as the
+        # party "Access" and picked whichever party was listed first.
+        modal_match = OBLIGATION_MODALS.search(sentence)
+        subject = sentence[:modal_match.start()].lower() if modal_match else lower
 
-        # Check identified party names first
+        def others(name: str) -> Optional[str]:
+            rest = [cp.name for cp in parties if cp.name != name]
+            return rest[0] if len(rest) == 1 else None
+
         for p in parties:
-            p_name_lower = p.name.lower()
-            # E.g. "Access", "E*TRADE", "Foxconn", "Turtle Beach", "HP", "Spare"
-            short_name = p_name_lower.split()[0] if len(p_name_lower.split()) > 0 else p_name_lower
-            if short_name in lower or p_name_lower in lower:
-                # Found party
-                counterparty = None
-                for cp in parties:
-                    if cp.name != p.name:
-                        counterparty = cp.name
-                        break
-                return (p.name, p.role, counterparty)
+            for token in _name_tokens(p.name):
+                if re.search(rf"\b{re.escape(token)}\b", subject):
+                    return (p.name, p.role, others(p.name))
+            # Defined role of the party, e.g. Acme Inc. ("Supplier") -> "the Supplier shall"
+            if p.role and re.search(rf"\b{re.escape(p.role.lower())}\b", subject):
+                return (p.name, p.role, others(p.name))
 
         # Common contract roles
         role_map = {
@@ -172,7 +190,6 @@ class ObligationExtractor:
         }
 
         # Look for leading subject or role before modal
-        modal_match = OBLIGATION_MODALS.search(sentence)
         if modal_match:
             prefix = sentence[:modal_match.start()].strip().lower()
             for role_cue, role_name in role_map.items():

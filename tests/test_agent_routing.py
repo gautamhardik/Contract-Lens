@@ -26,8 +26,16 @@ def setup_test_catalog():
         "doc_02": {CanonicalRole.SERVICE_PROVIDER: ["Access Worldwide Communications, Inc."], CanonicalRole.CUSTOMER: ["E*TRADE Financial Corporation"]},
         "doc_03": {CanonicalRole.SERVICE_PROVIDER: ["Access Worldwide Communications, Inc."], CanonicalRole.CUSTOMER: ["E*TRADE Financial Corporation"]},
     }
+    # Which document is the amendment is declared, not guessed from its id.
+    ContractRoleOntology._TEST_DOCUMENTS = {
+        did: CanonicalDocument(document_id=did, filename=name, file_size=1024, page_count=1, pages=[])
+        for did, name in (("doc_01", "AMX-Best Circuit Boards Supply Agreement.pdf"),
+                          ("doc_02", "Access-E-TRADE Amendment.pdf"),
+                          ("doc_03", "Access-E-TRADE MSA.pdf"))
+    }
     yield
     ContractRoleOntology._TEST_ROLE_PROVENANCE = {}
+    ContractRoleOntology._TEST_DOCUMENTS = {}
 
 
 def test_route_direct_graph_queries():
