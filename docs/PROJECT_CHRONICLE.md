@@ -1,6 +1,6 @@
 # Project Chronicle — ContractLens
 
-> **Last updated:** 2026-12-19 · **Status:** IN-PROGRESS (Phases A, B and the Vercel/Neon storage redesign done on branch `phase-a-safety`, not committed, not deployed) · **Headline result:** 329 tests pass (+4 Postgres tests on PGlite); committed on `phase-a-safety`, not pushed; pip-audit clean; findings in [`docs/AUDIT_FINDINGS.md`](AUDIT_FINDINGS.md)
+> **Last updated:** 2026-12-19 · **Status:** IN-PROGRESS (Phases A, B and the Vercel/Neon storage redesign done on branch `phase-a-safety`, not committed, not deployed) · **Headline result:** 329 tests pass (+4 Postgres tests on PGlite); committed and pushed on `phase-a-safety` (not merged); pip-audit clean; findings in [`docs/AUDIT_FINDINGS.md`](AUDIT_FINDINGS.md)
 > **Full history:** [`docs/chronicle_archive/`](chronicle_archive/) (none yet)
 
 **How to read this file.** Sections 0–2 tell you where things stand right now. Sections 3–7 describe the system, its inputs, outputs and results. Sections 8–11 are the lessons. Section 13 is the session log.
@@ -32,9 +32,9 @@
 | Constraints | Free services only, non-commercial portfolio (owner, 2026-12-18): Vercel Hobby, Neon free, Vercel Blob, NVIDIA free API, OCR.space free key. The corpus lives on local disk, or in Postgres + Blob when `DATABASE_URL` is set; each process holds an in-memory index snapshot. NVIDIA is optional (offline extractive mode without it). |
 
 ## 2. Current State & Next Steps
-**Live / pending:** Phases A and B and the hosted-storage redesign are reviewed and committed on branch `phase-a-safety` (2026-12-19); not pushed, not merged, not deployed. Nothing is running.
+**Live / pending:** Phases A and B and the hosted-storage redesign are reviewed, committed (`0060cb9`) and pushed to `origin/phase-a-safety` (2026-12-19); not merged, not deployed. Nothing is running.
 **Prioritised queue** (detail in `docs/AUDIT_FINDINGS.md`; Phase A and B items are marked fixed there):
-1. **[P0]** Push `phase-a-safety` and merge to main (user's call). Reviewed and committed 2026-12-19.
+1. **[P0]** Merge `phase-a-safety` into main (user's call; pushed 2026-12-19, PR not opened).
 1b. **[P0]** Deploy on Vercel, following `docs/DEPLOY_VERCEL.md`. The user creates the accounts and keys (Vercel, Neon, Blob, and optionally NVIDIA and OCR.space), then runs `scripts/seed_database.py`. *Done when:* `/api/health` on the deployment reports healthy with 18 documents. Not checked yet: function bundle size under 500 MB (estimated about 310 MB), cold-start time on Vercel, and Neon/Blob free limits [UNVERIFIED].
 2. **[P1]** External evaluation: a labelled set the rules were not tuned on (e.g. CUAD), precision and recall per extractor, and answer accuracy with a live LLM. *Done when:* the numbers are in §6 with their source.
 3. **[P1]** An entailment check (NLI or LLM judge) for answer sentences, on top of the deterministic party, polarity and quantity checks.
@@ -140,7 +140,7 @@ cd frontend && npm ci && npm run build && npm run lint
     - OCR skips pages with a text layer (≥50 chars) and stops after `CONTRACTLENS_OCR_BUDGET_SECONDS` (240); test added.
     - A Postgres-stored doc keeps its original filename.
 - **[RAN]** full `pytest -q`: **329 passed, 4 skipped** (49.6 s); `test_postgres_store.py` on PGlite: 4 passed (5.6 s).
-- **Decision:** the user approved "Review, then commit". Committed on `phase-a-safety`; not pushed, not merged.
+- **Decision:** the user approved "Review, then commit". Committed `0060cb9` and pushed to `origin/phase-a-safety` at the user's request; not merged, no PR opened.
 
 ### S-2026-12-18d — Vercel and Neon redesign (done locally; same branch, uncommitted, not deployed)
 - **Intent:** the user confirmed a non-commercial portfolio; everything must use free services: Vercel (frontend and API), Neon (database), a free OCR API.
