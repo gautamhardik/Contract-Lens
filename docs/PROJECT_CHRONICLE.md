@@ -34,7 +34,7 @@
 ## 2. Current State & Next Steps
 **Live / pending:** Phases A and B and the hosted-storage redesign are reviewed, committed (`0060cb9`) and pushed to `origin/phase-a-safety` (2026-12-19); not merged, not deployed. Nothing is running.
 **Prioritised queue** (detail in `docs/AUDIT_FINDINGS.md`; Phase A and B items are marked fixed there):
-1. **[P0]** Merge PR #1 (`phase-a-safety` → main) once CI is green (user's call).
+1. **[P0]** Merge PR #1 (`phase-a-safety` → main): CI green 2026-12-21 (user's call). Optional: add the `NVIDIA_API_KEY` repository secret so the answer-quality gate runs.
 1b. **[P0]** Deploy on Vercel, following `docs/DEPLOY_VERCEL.md`. The user creates the accounts and keys (Vercel, Neon, Blob, and optionally NVIDIA and OCR.space), then runs `scripts/seed_database.py`. *Done when:* `/api/health` on the deployment reports healthy with 18 documents. Not checked yet: function bundle size under 500 MB (estimated about 310 MB), cold-start time on Vercel, and Neon/Blob free limits [UNVERIFIED].
 2. **[P1]** External evaluation: a labelled set the rules were not tuned on (e.g. CUAD), precision and recall per extractor, and answer accuracy with a live LLM. *Done when:* the numbers are in §6 with their source.
 3. **[P1]** An entailment check (NLI or LLM judge) for answer sentences, on top of the deterministic party, polarity and quantity checks.
@@ -118,6 +118,17 @@ cd frontend && npm ci && npm run build && npm run lint
 ```
 
 ## 13. Session Log (newest first)
+### S-2026-12-21 — CI green; quality gate made conditional
+- **CI on `3f9bca8`** (runs 50164693703 push, 50164697053 PR): `test` and `postgres-store` passed in both; `answer-quality-gate` skipped (it runs on `main` only). PR #1 mergeable.
+- **Found:**
+  - `gh secret list` shows no repository secrets. On `main`, `answer-quality-gate` would run `evaluate.py llm --gate` without a key, fall back to extractive answers and fail the 85 % threshold.
+  - `main` CI had already failed on its last 3 commits (`90a1422`, `f88a067`, `9edf576`) because of the hardcoded test paths fixed in S-2026-12-19b.
+- **Fix:**
+  - `~ .github/workflows/ci.yml`: the first step checks `NVIDIA_API_KEY`; without it, it writes a `::notice` and every later step is skipped.
+  - `~ README.md`: Quality section explains this.
+  - **[RAN]** the YAML parses (7 steps, 6 conditional); the shell check gives `enabled=false` for an empty key and `enabled=true` for a set one. The job itself only runs on `main`, so it was not exercised in CI.
+- **Next:** the user merges PR #1. Optionally add the `NVIDIA_API_KEY` secret to run the gate; then deploy per `docs/DEPLOY_VERCEL.md`.
+
 ### S-2026-12-19b — Pull request and CI fix
 - **Intent:** the user asked to open a PR. It is open: https://github.com/gautamhardik/Contract-Lens/pull/1 (base `main`).
 - **CI result** (run 50151810055, job `test`): 16 failed and 10 errors, all `FileNotFoundError` for `c:\Users\hiten\Downloads\ContractLens\Data\raw`. The `postgres-store` job passed.

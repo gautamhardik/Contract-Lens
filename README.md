@@ -82,7 +82,7 @@ Production requires `CONTRACTLENS_API_KEYS` (`key:role` pairs; roles `viewer`, `
 
 ## Quality
 
-`scripts/evaluate.py` sends the 40-question gold set (`experiments/evaluation/benchmark_dataset.py`) and the 60-question adversarial set through the real API and checks answers against the expected answers. CI runs it as a release gate (`.github/workflows/ci.yml`): ≥85 % correct, 100 % refusals on unanswerable questions, no wrong answer labelled `supported`.
+`scripts/evaluate.py` sends the 40-question gold set (`experiments/evaluation/benchmark_dataset.py`) and the 60-question adversarial set through the real API and checks answers against the expected answers. CI runs it as a release gate (`.github/workflows/ci.yml`): ≥85 % correct, 100 % refusals on unanswerable questions, no wrong answer labelled `supported`. The gate runs on `main` when the `NVIDIA_API_KEY` repository secret is set; without it the job is skipped with a notice.
 
 Limits of this gate: the questions were written by the same author on the same 18 contracts the extraction rules were developed on, an answer counts as correct at ≥60 % token overlap with the expected answer, and a refusal is recognised by phrase lists. No `evaluate.py` result is committed. Accuracy on contracts the system has not seen has not been measured.
 

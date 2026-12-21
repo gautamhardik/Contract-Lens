@@ -43,18 +43,35 @@ jobs:
       - run: pytest -q tests/test_postgres_store.py
   answer-quality-gate:
     # Live-LLM evaluation on the repo's 40-question gold set; blocks release on regressions.
+    # Needs the NVIDIA_API_KEY repository secret (a free key from build.nvidia.com). Without
+    # it the gate is skipped with a notice: answers would come from the offline extractive
+    # mode and could not meet the LLM thresholds.
     needs: test
     if: ${{ github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     env:
       NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - id: key
+        name: Check for the NVIDIA API key
+        run: |
+          if [ -n "$NVIDIA_API_KEY" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Answer-quality gate skipped::Set the NVIDIA_API_KEY repository secret to run the live-LLM evaluation."
+          fi
+      - if: steps.key.outputs.enabled == 'true'
+        uses: actions/checkout@v4
+      - if: steps.key.outputs.enabled == 'true'
+        uses: actions/setup-python@v5
         with: { python-version: "3.12" }
-      - run: pip install -r requirements.txt
-      - run: python scripts/build_parse_cache.py
-      - run: python scripts/evaluate.py llm eval_results.json --gate
+      - if: steps.key.outputs.enabled == 'true'
+        run: pip install -r requirements.txt
+      - if: steps.key.outputs.enabled == 'true'
+        run: python scripts/build_parse_cache.py
+      - if: steps.key.outputs.enabled == 'true'
+        run: python scripts/evaluate.py llm eval_results.json --gate
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && steps.key.outputs.enabled == 'true'
         with: { name: eval-results, path: eval_results.json }
