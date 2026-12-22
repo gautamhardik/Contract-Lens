@@ -11,6 +11,12 @@
 </p>
 
 <p align="center">
+  <a href="https://contract-lens-gamma.vercel.app"><img src="https://img.shields.io/badge/Try_it_live-contract--lens--gamma.vercel.app-8b6cff?style=for-the-badge&labelColor=12141b" alt="Try it live at contract-lens-gamma.vercel.app"></a>
+  <br>
+  <sub>18 real contracts are loaded and ready to question. The first visit after a quiet spell takes about 10 seconds to wake up.</sub>
+</p>
+
+<p align="center">
   <a href="#see-it-work"><b>See it work</b></a> &nbsp;·&nbsp;
   <a href="#what-you-can-do"><b>What you can do</b></a> &nbsp;·&nbsp;
   <a href="#why-you-can-check-it"><b>Why you can check it</b></a> &nbsp;·&nbsp;

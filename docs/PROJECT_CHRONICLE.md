@@ -1,6 +1,6 @@
 # Project Chronicle — ContractLens
 
-> **Last updated:** 2026-12-23 · **Status:** IN-PROGRESS (everything merged to `main` 2026-12-23; live on Vercel, AI keys pending) · **Headline result:** 642 backend tests pass, 17 frontend tests; chat answers on CUAD contracts 76–87 % correct when first asked, 94 % (119/127) after later fixes (§6 E-04 to E-10; known questions, not a fresh test), median answer 3.6 s; extraction governing law P 0.97 / R 0.82 (§6 E-01); independent audit verdict "production-grade for a portfolio" after fixes; findings in [`docs/internal/AUDIT_FINDINGS.md`](internal/AUDIT_FINDINGS.md)
+> **Last updated:** 2026-12-23 · **Status:** IN-PROGRESS (everything merged to `main` 2026-12-23; live on Vercel) · **Headline result:** 642 backend tests pass, 17 frontend tests; chat answers on CUAD contracts 76–87 % correct when first asked, 94 % (119/127) after later fixes (§6 E-04 to E-10; known questions, not a fresh test), median answer 3.6 s; extraction governing law P 0.97 / R 0.82 (§6 E-01); independent audit verdict "production-grade for a portfolio" after fixes; findings in [`docs/internal/AUDIT_FINDINGS.md`](internal/AUDIT_FINDINGS.md)
 > **Full history:** [`docs/chronicle_archive/`](chronicle_archive/)
 
 **How to read this file.** Sections 0–2 tell you where things stand right now. Sections 3–7 describe the system, its inputs, outputs and results. Sections 8–11 are the lessons. Section 13 is the session log.
@@ -20,7 +20,7 @@
 - **Main strategic fact:** extraction was first tuned to the 18 bundled PDFs. On unseen CUAD contracts, extracted values are usually right (precision 0.81–0.97) and more often found than before (recall 0.48–0.85, §6 E-07). Chat answers: 118 of 127 correct, 6 partly, 3 wrong, none declined on known CUAD questions (§6 E-16); tables and comparisons on new contracts: 139 of 168 asked items correct (E-15); on first asking, sets were 76–87 % correct (E-04, E-05).
 - **Backup chat provider (2026-12-21):** OpenRouter (key in git-ignored `.env` as `OPENROUTER_API_KEY`) answers when NVIDIA's chat fails; free tier 50 requests/day, so it covers outages only. It cannot help embeddings: its free embedding model runs on the same NVIDIA backend and timed out.
 - **Live dependency issue (2026-12-21):** NVIDIA's embedding model answered "DEGRADED function cannot be invoked" (HTTP 400); retrieval runs on BM25 + LSA and retries every 10 min. The local embedding cache had been filled with zero vectors by this outage; it was purged (backup in the session scratchpad).
-- **Next decision (user):** deploy (§2).
+- **Live site:** https://contract-lens-gamma.vercel.app (S-2026-12-23c). Pushes to `main` deploy by themselves.
 - **Rules you must not break:** see §8.
 
 ## 1. Project Overview
@@ -32,10 +32,10 @@
 | Constraints | Free services only, non-commercial portfolio (owner, 2026-12-18): Vercel Hobby, Neon free, Vercel Blob, NVIDIA free API, OCR.space free key. The corpus lives on local disk, or in Postgres + Blob when `DATABASE_URL` is set; each process holds an in-memory index snapshot. NVIDIA is optional (offline extractive mode without it). |
 
 ## 2. Current State & Next Steps
-**Live / pending:** all work up to 2026-12-23 is on `main` (merged from `ui-redesign`, which included `phase-a-safety`). Deployed to https://contract-lens-gamma.vercel.app with Neon, Blob and the 18 sample contracts; the AI keys are still missing, so answers are quotes only (S-2026-12-23c). Local dev servers (API :8000, web :5173) are running at the user's request. All local issues listed on 2026-12-22 were worked through (S-2026-12-22f); the launch video is made (S-2026-12-22l); next are the app upgrades listed below.
+**Live / pending:** all work up to 2026-12-23 is on `main` (merged from `ui-redesign`, which included `phase-a-safety`). Deployed to https://contract-lens-gamma.vercel.app with Neon, Blob and the 18 sample contracts and the AI keys; tested 2026-12-23 (S-2026-12-23c). Local dev servers (API :8000, web :5173) are running at the user's request. All local issues listed on 2026-12-22 were worked through (S-2026-12-22f); the launch video is made (S-2026-12-22l); next are the app upgrades listed below.
 **Prioritised queue:**
 1. Done 2026-12-23: `ui-redesign` merged into `main` by fast-forward (90a1422 to dee768d, CI green); it included all of PR #1.
-2. **[P0]** Deploy on Vercel per `docs/DEPLOY_VERCEL.md` (user creates accounts and keys, runs `scripts/seed_database.py`). Measured: function dependencies 366 MB (< 500 MB). Not measured: Vercel build, cold start on Neon, Neon/Blob free limits [UNVERIFIED].
+2. Done 2026-12-23: deployed on Vercel (S-2026-12-23c). Function 44 MB packed; first request after a quiet period 8–12 s. Still to try: an upload with the admin key.
 3. **[P1]** From the demo recording (S-2026-12-22l): "Open in document" marks only the first paragraph of a passage. The kept-topic bug and the waits were worked on in S-2026-12-22m.
 4. **[P1]** Answer quality after the decline fixes (§6 E-05): "no such provision" said where one exists (3 of 4 wrong answers in set 3), and contracts that state two dates. Unused CUAD test contracts are exhausted; new contracts are needed for the next fair test.
    - Long answers (§6 E-12, E-13): tables and comparisons say "not stated" about stated terms, mostly because the clause never reaches the model. Fixed in S-2026-12-22p (E-14, E-15).
@@ -147,15 +147,21 @@ cd frontend && npm ci && npm run build && npm run lint
 ```
 
 ## 13. Session Log (newest first)
-### S-2026-12-23c — First Vercel deployment, AI keys pending (branch `main`)
+### S-2026-12-23c — Deployed on Vercel and tested (branch `main`)
 - **Intent:** user asked to deploy the complete app on Vercel's free plan.
 - **Created on Vercel:** project `contract-lens` (team `hahardik`, Node 24.x, production branch `main`, connected to the GitHub repo so pushes deploy by themselves); private Blob store `contract-lens-pdfs` (iad1), connected to production; variables `CONTRACTLENS_ENV`, `CONTRACTLENS_ANON_ROLE=viewer`, `CONTRACTLENS_MAX_UPLOAD_MB=4`, `VITE_MAX_UPLOAD_MB=4`.
 - **Result (Vercel build log):** first build ready in 23 s; function 44 MB packed, 300 MB before Vercel's own reduction (limit 500 MB). https://contract-lens-gamma.vercel.app answers 200; `/api/health` says `loading` with 0 documents, because there is no database yet.
 - **Problems:** `vercel deploy` from this computer failed while uploading 67 MB ("fetch failed"), so builds come from GitHub. The first GitHub build, of `ui-redesign`, was made the production version. The CLI added `.env*` to `.gitignore`; narrowed to `.vercel` and `.env.local`.
 - **Database:** the user accepted Neon's terms; database `contract-lens-db` (plan `free_v3`, iad1, no auth add-on) connected to production. The 18 sample contracts were loaded with `scripts/seed_database.py --no-embed` (the first run hit its time limit after 5; re-running skipped those; 13 took 206 s from this connection). The pulled settings file was deleted afterwards.
 - **Live checks (2026-12-23, no AI key yet):** `/api/health` healthy with 18 documents, 8.4 s on a first request and 2.0 s on the next; visitors get the `viewer` role; delete, clear and metrics without a key answer 403; a question gets only quoted passages (0.96 s) and the quotes did not answer it.
-- **Waiting for the user:** add `NVIDIA_API_KEY`, `OPENROUTER_API_KEY` (the user chose to keep the existing keys) and `CONTRACTLENS_API_KEYS`.
-- **Next:** redeploy with the keys, then test answers, speed, streaming and an upload on the live site.
+- **Keys:** the user added `NVIDIA_API_KEY`, `OPENROUTER_API_KEY` and `CONTRACTLENS_API_KEYS`; redeployed; `/api/health` healthy with no warnings.
+- **Live answers (6 questions as a visitor):** first words 1.2–2.2 s and finished in 3.4–10.8 s for the 5 sent by script; 11.0 s for the one asked in the browser. California law (Turtle Beach) and the governing law and 45-day payment term (Sun) checked against the PDFs: right. A made-up clause was declined. The two long answers and the browser one were only "partly checked".
+- **Weak answer:** for ending the Sun agreement early, it said the passages found do not state the grounds; clause 27.1 does (30 days to fix a breach). Same missed-passage problem as §2 item 4.
+- **Pages:** chat, source panel, "Open in document" (page 13, clause marked), portfolio totals and the 375 px phone width work; no console errors. Upload, delete and clear without a key answer 403.
+- **Server log:** 503s only in the first seconds after a start (planned "still starting" reply, the page retries); one 500 on `/api/portfolio` in the first build, before the database existed, cause not found, not seen again.
+- **Not tested:** upload with the admin key on the live site; the OpenRouter backup online; use close to the free limits.
+- **README:** live link and a note about the first-visit wait added under the badges, pushed to `main` at the user's request.
+- **Next:** the user tries an upload with the admin key.
 
 ### S-2026-12-23b — Everything committed; new README (branch `ui-redesign`)
 - **Intent:** user asked to commit and push all work and to make the README visually strong.
