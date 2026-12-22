@@ -1,6 +1,6 @@
 # Project Chronicle — ContractLens
 
-> **Last updated:** 2026-12-21 · **Status:** IN-PROGRESS (backend hardening + UI redesign committed on branch `ui-redesign`, not pushed; PR #1 for `phase-a-safety` open; not deployed) · **Headline result:** 533 backend tests pass, 16 frontend tests; chat answers on CUAD contracts 76–87 % correct when first asked, 91 % (115/127) after later fixes (§6 E-04 to E-06); extraction governing law P 0.97 / R 0.82 (§6 E-01); independent audit verdict "production-grade for a portfolio" after fixes; findings in [`docs/internal/AUDIT_FINDINGS.md`](internal/AUDIT_FINDINGS.md)
+> **Last updated:** 2026-12-21 · **Status:** IN-PROGRESS (backend hardening + UI redesign pushed on branch `ui-redesign`, no PR yet; PR #1 for `phase-a-safety` open; not deployed) · **Headline result:** 533 backend tests pass, 16 frontend tests; chat answers on CUAD contracts 76–87 % correct when first asked, 91 % (115/127) after later fixes (§6 E-04 to E-06); extraction governing law P 0.97 / R 0.82 (§6 E-01); independent audit verdict "production-grade for a portfolio" after fixes; findings in [`docs/internal/AUDIT_FINDINGS.md`](internal/AUDIT_FINDINGS.md)
 > **Full history:** [`docs/chronicle_archive/`](chronicle_archive/)
 
 **How to read this file.** Sections 0–2 tell you where things stand right now. Sections 3–7 describe the system, its inputs, outputs and results. Sections 8–11 are the lessons. Section 13 is the session log.
@@ -11,7 +11,7 @@
 - **Task:** ContractLens is a contract Q&A and analysis app. You ask questions about business contracts (PDFs) and get answers that cite the clause and page. It also extracts obligations, deadlines, amendments and risk signals.
 - **Where we are (2026-12-21):**
   - Audit 2026-12-17 (`docs/internal/AUDIT_FINDINGS.md`); Phases A/B and the Vercel + Neon storage design committed on `phase-a-safety` (PR #1, CI green, not merged).
-  - On branch `ui-redesign` (committed, not pushed): the full UI redesign, then backend hardening — LLM resilience (deadline, Retry-After, jitter, circuit breaker), a meaning check of answers (LLM judge), public-demo limits (question quotas, concurrency cap, cancellation), honest load/outage states, extractor improvements measured on CUAD, repo hygiene (LICENSE, `Data/SOURCES.md`, no local paths, internal docs in `docs/internal/`).
+  - On branch `ui-redesign` (pushed 2026-12-22): the full UI redesign, then backend hardening — LLM resilience (deadline, Retry-After, jitter, circuit breaker), a meaning check of answers (LLM judge), public-demo limits (question quotas, concurrency cap, cancellation), honest load/outage states, extractor improvements measured on CUAD, repo hygiene (LICENSE, `Data/SOURCES.md`, no local paths, internal docs in `docs/internal/`).
   - An independent read-only audit, then a re-audit after fixes: "production-grade for a portfolio" (§13 S-2026-12-21f).
   - 533 backend + 16 frontend tests pass; pip-audit and npm audit clean.
 - **What the system is:**
@@ -20,7 +20,7 @@
 - **Main strategic fact:** extraction was first tuned to the 18 bundled PDFs. On unseen CUAD contracts, extracted values are usually right (precision 0.81–0.97) and more often found than before (recall 0.48–0.85, §6 E-07). Chat answers: 115 of 127 correct, 5 wrong, 1 declined on known CUAD questions (§6 E-06); on first asking, sets were 76–87 % correct (E-04, E-05).
 - **Backup chat provider (2026-12-21):** OpenRouter (key in git-ignored `.env` as `OPENROUTER_API_KEY`) answers when NVIDIA's chat fails; free tier 50 requests/day, so it covers outages only. It cannot help embeddings: its free embedding model runs on the same NVIDIA backend and timed out.
 - **Live dependency issue (2026-12-21):** NVIDIA's embedding model answered "DEGRADED function cannot be invoked" (HTTP 400); retrieval runs on BM25 + LSA and retries every 10 min. The local embedding cache had been filled with zero vectors by this outage; it was purged (backup in the session scratchpad).
-- **Next decision (user):** push `ui-redesign`; then deploy (§2).
+- **Next decision (user):** open a PR for `ui-redesign` and merge; then deploy (§2).
 - **Rules you must not break:** see §8.
 
 ## 1. Project Overview
@@ -32,9 +32,9 @@
 | Constraints | Free services only, non-commercial portfolio (owner, 2026-12-18): Vercel Hobby, Neon free, Vercel Blob, NVIDIA free API, OCR.space free key. The corpus lives on local disk, or in Postgres + Blob when `DATABASE_URL` is set; each process holds an in-memory index snapshot. NVIDIA is optional (offline extractive mode without it). |
 
 ## 2. Current State & Next Steps
-**Live / pending:** branch `ui-redesign` holds the redesign and all backend work of 2026-12-21/22, committed but not pushed. `phase-a-safety` is pushed with PR #1 open. Nothing is deployed. Local dev servers (API :8000, web :5173) are running at the user's request. All local issues listed on 2026-12-22 were worked through (S-2026-12-22f); next is the demo recording.
+**Live / pending:** branch `ui-redesign` holds the redesign and all backend work of 2026-12-21/22, pushed to GitHub on 2026-12-22 (first commit 82353fa); no PR opened for it. `phase-a-safety` is pushed with PR #1 open. Nothing is deployed. Local dev servers (API :8000, web :5173) are running at the user's request. All local issues listed on 2026-12-22 were worked through (S-2026-12-22f); next is the demo recording.
 **Prioritised queue:**
-1. **[P0]** User: push `ui-redesign` (committed 2026-12-22; decide whether it goes into PR #1 or a second PR); merge.
+1. **[P0]** User: open a PR for `ui-redesign` (pushed 2026-12-22; decide whether it goes into PR #1 or a second PR); merge.
 2. **[P0]** Deploy on Vercel per `docs/DEPLOY_VERCEL.md` (user creates accounts and keys, runs `scripts/seed_database.py`). Measured: function dependencies 366 MB (< 500 MB). Not measured: Vercel build, cold start on Neon, Neon/Blob free limits [UNVERIFIED].
 3. **[P1]** Answer quality after the decline fixes (§6 E-05): "no such provision" said where one exists (3 of 4 wrong answers in set 3), and contracts that state two dates. Unused CUAD test contracts are exhausted; new contracts are needed for the next fair test.
 4. **[P1]** Extraction recall: calendar end date (0.48) is the weakest field (§6 E-07).
@@ -44,7 +44,7 @@
 **Decided 2026-12-21:** no scaling work; target is a small demo corpus (tens of contracts).
 
 **Open decisions for the user:**
-- When to push and merge.
+- When to open the `ui-redesign` PR and merge.
 - Phase C hosting is decided (2026-12-18): Vercel Hobby, non-commercial use confirmed; Neon for the database; free services only. pgvector is not used: at this corpus size the vectors are kept in Postgres and searched in memory.
 - CUAD downloaded with the user's approval (2026-12-21) to git-ignored `Data/external/cuad/`.
 - Whether to keep the bundled third-party PDFs and the committed model cache in git, and which LICENSE to use.
@@ -145,7 +145,7 @@ cd frontend && npm ci && npm run build && npm run lint
 - **UI checked in the browser:** Ask, Documents, Portfolio (3 tabs), citation panel, reformat, comparison. Fixed bold text around redactions and squeezed table columns.
 - **Tests:** pytest 533 passed, 4 skipped; vitest 16; lint 0 errors; build OK. `tests/test_api_server.py` depends on file order when grouped with other server tests; it passes alone and in normal order.
 - **Last change:** `~` `src/agent/tools.py` — sources of the all-contracts comparison carry the clause text (the source panel said it was not sent); checked live: 15/15, 17/17 and 8/8 sources with text. Test extended in `tests/test_comparison_and_formats.py`; full suite rerun: 533 passed, 4 skipped.
-- **Committed** on `ui-redesign` at the user's request (2026-12-22), not pushed: the redesign and all backend work since 2026-12-21, with the evaluation result files force-added (`experiments/` is git-ignored).
+- **Committed** on `ui-redesign` at the user's request (2026-12-22) as 82353fa, then pushed to GitHub: the redesign and all backend work since 2026-12-21, with the evaluation result files force-added (`experiments/` is git-ignored).
 - **Demo answers pre-loaded** in the git-ignored `Data/cache/answers.json` (Foxconn termination + table, Sun timeline, VIAC Q&A, Spare Backup notice, Sun vs Guidehouse, three all-contracts tables). Any change to the contracts, answering code or model settings discards them. The Sun vs Guidehouse comparison and VIAC Q&A are labelled partly supported.
 - **Not done / limits:** the accuracy runs predate the citation correction, the 22 s switch and the party rewrite; NVIDIA embeddings still unavailable; the same question can still differ between runs; risk flags checked for false alarms, not for misses; `src/api/server.py` not split.
 
