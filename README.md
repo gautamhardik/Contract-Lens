@@ -119,26 +119,9 @@ npm run dev                          # http://localhost:5173
 
 ## Under the hood
 
-```mermaid
-flowchart LR
-  subgraph IN["When you add a contract"]
-    direction LR
-    PDF([PDF]) --> READ["Read text<br/>and positions"] --> FACTS["Extract facts,<br/>duties and dates"]
-    READ --> INDEX["Search index"]
-  end
-  subgraph ASK["When you ask"]
-    direction LR
-    Q([Question]) --> PLAN["Work out which<br/>contracts and clauses"] --> SEARCH["Keyword +<br/>meaning search"] --> WRITE["Write with<br/>citations"] --> CHECK{"Two<br/>checks"}
-    CHECK -- pass --> OUT(["Labelled answer<br/>+ sources"])
-    CHECK -. "correct once" .-> WRITE
-  end
-  INDEX --> SEARCH
-  FACTS --> PLAN
-  classDef io fill:#ffc46b,stroke:#ffc46b,color:#14151b
-  classDef chk fill:#4ade9a,stroke:#4ade9a,color:#06281a
-  class PDF,Q,OUT io
-  class CHECK chk
-```
+<p align="center">
+  <img src="docs/assets/architecture.svg" width="100%" alt="Adding a contract: PDF, read, extract, index. Asking: plan, search, write, check, answer. The index feeds every search.">
+</p>
 
 | Part | Built with |
 |---|---|
