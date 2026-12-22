@@ -1,4 +1,4 @@
-"""Dense Semantic Retrieval Interface for ContractLens (Phase 13).
+"""Dense Semantic Retrieval Interface for ContractLens.
 
 Provides a modular dense retrieval interface supporting:
 1. Sklearn LSA (TF-IDF + TruncatedSVD Latent Semantic Analysis): fast, fully reproducible, zero-dependency.

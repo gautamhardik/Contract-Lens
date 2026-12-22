@@ -1,4 +1,4 @@
-"""Structured Amendment & Version Intelligence Models for ContractLens (Phase 21).
+"""Structured Amendment & Version Intelligence Models for ContractLens.
 
 Provides typed representations for:
 - AmendmentResolution: Parent <-> Amendment contract matching with provenance evidence.

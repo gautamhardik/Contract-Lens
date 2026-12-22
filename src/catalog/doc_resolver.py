@@ -152,6 +152,25 @@ def plausible_documents(query: str, catalog: Any, rel: float = 0.6, max_docs: in
     return candidates if len(candidates) <= max_docs else []
 
 
+_JOINERS = re.compile(r"\b(?:and|vs\.?|versus|with|to|against|between|or|from)\b|[,;:]", re.IGNORECASE)
+
+
+def named_documents(query: str, catalog: Any) -> List[str]:
+    """Every contract a comparison names, in order: "compare the Acme and Beta agreements"
+    -> both. Each part of the sentence is matched on its own, so one strong name does
+    not hide the other."""
+    found: List[str] = []
+    for part in _JOINERS.split(query or ""):
+        did = resolve_document(part, catalog) if re.search(r"[A-Za-z]{2}", part) else None
+        if did and did not in found:
+            found.append(did)
+    links = dict(getattr(catalog, "parent_child_candidates", {}) or {})  # amendment -> parent
+    if len(found) == 1 and re.search(r"\bamend|\boriginal\b", query or "", re.IGNORECASE):
+        # "the Acme agreement and its amendment"
+        found += [a for a, p in links.items() if p == found[0]] or ([links[found[0]]] if found[0] in links else [])
+    return found
+
+
 def resolve_documents(query: str, catalog: Any, rel: float = 0.6) -> List[str]:
     """Documents plausibly referenced (for cross-contract questions naming several)."""
     ranked = [r for r in rank_documents(query, catalog) if r[1] > 0]

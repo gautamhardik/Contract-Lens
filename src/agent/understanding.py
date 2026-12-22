@@ -1,4 +1,4 @@
-"""Contract Query Understanding Layer & Canonical Entity Ontology (Phase 19 & 46).
+"""Contract Query Understanding Layer & Canonical Entity Ontology.
 
 Provides deterministic semantic parsing of natural-language contract queries:
 1. Strongly typed models:

@@ -24,7 +24,7 @@ from src.temporal.lifecycle import LifecycleEventEngine
 from src.models.obligation import ObligationStatus, TemporalType
 
 
-RAW_DIR = r"c:\Users\hiten\Downloads\ContractLens\Data\raw"
+RAW_DIR = str(Path(__file__).resolve().parents[2] / "Data" / "raw")
 OUTPUT_DIR = Path("experiments/obligations")
 
 

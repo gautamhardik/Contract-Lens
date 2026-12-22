@@ -52,9 +52,17 @@ def test_no_machine_specific_paths():
     import re
     root = Path(__file__).resolve().parent.parent
     offenders = []
-    for folder in ("src", "tests", "scripts", "api"):
-        for p in (root / folder).rglob("*.py"):
+    # Code, and links in docs: a file:///C:/Users/... link opens only on one machine.
+    # The chronicle and audit notes quote such paths when describing this very problem.
+    allowed = {"PROJECT_CHRONICLE.md", "AUDIT_FINDINGS.md", Path(__file__).name}
+    for folder in ("src", "tests", "scripts", "api", "experiments", "docs", "Data", "."):
+        base = root / folder
+        pattern = "*" if folder == "." else "**/*"
+        for p in base.glob(pattern):
+            if (p.suffix not in (".py", ".md") or p.name in allowed or not p.is_file()
+                    or any(part in (".venv", "node_modules", "chronicle_archive") for part in p.parts)):
+                continue
             text = p.read_text(encoding="utf-8", errors="ignore")
-            if re.search(r"[a-zA-Z]:[\\/]+Users[\\/]", text) and p.name != Path(__file__).name:
+            if re.search(r"[a-zA-Z]:[\\/]+Users[\\/]", text):
                 offenders.append(str(p.relative_to(root)))
     assert not offenders, f"machine-specific paths in: {offenders}"

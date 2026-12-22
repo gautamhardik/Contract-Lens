@@ -1,4 +1,4 @@
-"""Contract Obligation Schema for ContractLens (Phase 7–9).
+"""Contract Obligation Schema for ContractLens.
 
 Defines strongly-typed models for operational contract commitments, temporal
 constraints, recurrence rules, and lifecycle milestones with strict provenance.

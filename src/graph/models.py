@@ -1,4 +1,4 @@
-"""Knowledge Graph Data Models for ContractLens (Phase 17).
+"""Knowledge Graph Data Models for ContractLens.
 
 Defines strongly-typed representations for:
 - NodeType: Formal entity types (CONTRACT, PARTY, OBLIGATION, EVENT, PAYMENT_TERM, AMENDMENT, JURISDICTION).

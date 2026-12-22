@@ -23,7 +23,7 @@ from src.models.intelligence import (
 )
 
 
-from src.temporal.dates import iso_or_none
+from src.temporal.dates import find_dates, iso_or_none
 
 
 class ContractIntelligenceExtractor:
@@ -39,7 +39,9 @@ class ContractIntelligenceExtractor:
 
     # Effective date cues
     EFFECTIVE_DATE_CUES = re.compile(
-        r'(effective\s+(?:as\s+of|date|as\s+at)\s*(?:is|:)?\s*|entered\s+into\s+(?:as\s+of|on)\s*(?:this)?\s*|dated\s+(?:as\s+of)?\s*)',
+        r'(effective\s+(?:as\s+of|date|as\s+at|on)\s*(?:is|:)?\s*'
+        r'|(?:made|entered\s+into|executed|signed)(?:\s+and\s+(?:entered\s+into|executed|effective))?\s+(?:as\s+of|on|this)\s*(?:this)?\s*'
+        r'|dated\s+(?:as\s+of)?\s*)',
         re.IGNORECASE
     )
 
@@ -64,8 +66,17 @@ class ContractIntelligenceExtractor:
     )
 
     # Termination notice cues
+    # "written notice of 30 days", "at least 30 days", and "upon thirty (30) days' prior
+    # written notice". Groups 1-2 hold the number in the first form, 3-4 in the second.
     TERMINATION_NOTICE_CUES = re.compile(
-        r'\b(?:written\s+notice\s+of|prior\s+written\s+notice\s+of|at\s+least)\s+' + _NUM + r'\s*(?:calendar\s+)?days?\b',
+        r'\b(?:(?:prior\s+)?written\s+notice\s+of|at\s+least)\s+' + _NUM + r'\s*(?:calendar\s+|business\s+)?days?\b'
+        r'|\b(?:upon|on|giving|with|by|provide|providing)\s+'
+        + _NUM + r'\s*(?:calendar\s+|business\s+)?days?[\'\u2019]?\s*(?:\(|prior|advance|written|notice)',
+        re.IGNORECASE
+    )
+    # "may terminate ... for convenience / without cause / for any reason"
+    CONVENIENCE_CUES = re.compile(
+        r'\bconvenience\b|without\s+cause|for\s+any\s+(?:or\s+no\s+)?reason|for\s+no\s+reason|with\s+or\s+without\s+cause',
         re.IGNORECASE
     )
 
@@ -139,92 +150,294 @@ class ContractIntelligenceExtractor:
         return ExtractedField[str].not_found("contract_type", "Archetype not detected on title blocks")
 
     def _extract_effective_date(self, doc: CanonicalDocument, blocks: List[CanonicalBlock]) -> ExtractedField[str]:
-        """Extracts effective date looking at first 2 pages."""
-        target_blocks = [b for b in blocks if b.page_number <= 2]
+        """Effective date: the complete date nearest an "effective / made as of / dated"
+        phrase on the first two pages. When the opening says the agreement takes effect
+        on its signature ("effective as of the last date ... executed", "the date indicated
+        in the signature box"), only a date labelled "Effective Date:" is used: any other
+        date there belongs to another agreement it refers to.
 
-        for b in target_blocks:
+        A block can hold a whole page, so the first date anywhere in a block with a cue
+        is not good enough: the date is taken right after the cue ("made as of June 21,
+        1999") or right before it ("June 21, 1999 (the "Effective Date")")."""
+        opening = " ".join(b.normalized_text for b in blocks if b.page_number == 1)[:4000]
+        on_signature = bool(self.EFFECTIVE_ON_SIGNATURE.search(opening))
+        for b in [b for b in blocks if b.page_number <= 2 and not on_signature]:
             t = b.normalized_text
-            # Check for direct date patterns on preamble blocks
-            cue_match = self.EFFECTIVE_DATE_CUES.search(t)
-            if cue_match:
-                # Search across whole block if cue is present
-                for p in self.DATE_PATTERNS:
-                    d_match = p.search(t)
-                    iso = iso_or_none(d_match.group(0)) if d_match else None
-                    if iso:  # a complete, valid date; normalized to ISO 8601
-                        raw_date_str = d_match.group(0)
-                        return ExtractedField[str](
-                            field_name="effective_date",
-                            raw_value=raw_date_str,
-                            normalized_value=iso,
-                            confidence=0.92,
-                            extraction_method=ExtractionMethod.DETERMINISTIC_REGEX,
-                            evidence=b.to_evidence_ref(doc.filename),
-                            is_found=True
-                        )
+            dates = find_dates(t)
+            if not dates:
+                continue
+            for cue in self.EFFECTIVE_DATE_CUES.finditer(t):
+                after = [d for d in dates if cue.end() - 2 <= d[0] <= cue.end() + 60]
+                before = [d for d in dates if cue.start() - 40 <= d[1] <= cue.start() + 2]
+                pick = after[0] if after else (before[-1] if before else None)
+                if pick:
+                    start, end, iso = pick
+                    return ExtractedField[str](
+                        field_name="effective_date",
+                        raw_value=t[start:end],
+                        normalized_value=iso,
+                        confidence=0.92,
+                        extraction_method=ExtractionMethod.DETERMINISTIC_REGEX,
+                        evidence=b.to_evidence_ref(doc.filename),
+                        is_found=True
+                    )
 
+        # Later pages and other wording, clearest first: a labelled date in the signature
+        # block ("Effective Date: November 30, 2006"), then "shall commence on / come into
+        # force as of" about the agreement, then the date a letter agreement is headed with.
+        def field(b, d, confidence):
+            return ExtractedField[str](
+                field_name="effective_date", raw_value=b.normalized_text[d[0]:d[1]], normalized_value=d[2],
+                confidence=confidence, extraction_method=ExtractionMethod.DETERMINISTIC_REGEX,
+                evidence=b.to_evidence_ref(doc.filename), is_found=True)
+
+        for cues, confidence in ((self.EFFECTIVE_LABEL, 0.9), (self.COMMENCE_CUES, 0.8)):
+            if on_signature and cues is self.COMMENCE_CUES:
+                break
+            for b in blocks:
+                t = b.normalized_text
+                dates = find_dates(t)
+                for cue in cues.finditer(t) if dates else ():
+                    pick = next((d for d in dates if cue.end() - 1 <= d[0] <= cue.end() + 12), None)
+                    if pick and (cues is self.EFFECTIVE_LABEL or re.search(
+                            r"\b(?:this|the)\s+(?:\w+\s+)?(?:agreement|contract|term)\b",
+                            self._sentence_around(t, cue.start()), re.I)):
+                        return field(b, pick, confidence)
+        first_page = [b for b in blocks if b.page_number == 1]
+        if not on_signature and re.search(r"\bletter\s+agreement\b|\bDear\s", opening[:3000]):
+            for b in first_page:
+                dates = find_dates(b.normalized_text)
+                if dates:
+                    return field(b, dates[0], 0.75)
         return ExtractedField[str].not_found("effective_date")
 
+    EFFECTIVE_ON_SIGNATURE = re.compile(
+        r"\beffective\s+(?:as\s+of|on|upon)\s+(?:the\s+)?(?:last\s+)?date\s+(?:of\s+(?:the\s+)?(?:execution|last\s+signature)|(?:the\s+|this\s+)?\w+\s+is\s+executed|on\s+which)"
+        r"|\beffective\s+date\s+(?:indicated|shown|set\s+forth|stated)\s+in\s+the\s+signature"
+        r"|\bdate\s+of\s+(?:execution\s+by\s+)?the\s+last\s+signat", re.IGNORECASE)
+    EFFECTIVE_LABEL = re.compile(r"\beffective\s+date\s*[:\-\u2013]\s*", re.IGNORECASE)
+    COMMENCE_CUES = re.compile(
+        r"\b(?:commenc(?:e|es|ing)|begin(?:s|ning)?|come\s+into\s+(?:force|effect)|become\s+effective|(?:be|is)\s+effective)"
+        r"(?:\s+effective)?\s+(?:on|as\s+of|from)?\s*(?:the\s+)?", re.IGNORECASE)
+
+    # "shall expire on", "shall continue until", "ending on", "through and including"
+    EXPIRATION_NEAR_CUES = re.compile(
+        r'\b(?:expir(?:e|es|ing|ation\s+date)|terminat(?:e|es|ing)|end(?:s|ing)?|continu(?:e|es|ing)(?:\s+in\s+(?:full\s+force\s+and\s+)?effect)?)'
+        r'\s+(?:on|at|until|through|upon|as\s+of)\b'
+        r'|\b(?:expiring|concluding|ending)\b',
+        re.IGNORECASE
+    )
+    # "from February 1, 2019 through January 31, 2024": what joins the two dates.
+    DATE_RANGE_JOIN = re.compile(r"^[\s,()\"\u201c\u201d]*(?:through|thru|to|until|and\s+(?:ending|concluding|expiring|continuing\s+(?:until|through)))"
+                                 r"\s*(?:and\s+including\s*)?(?:on\s+)?$", re.IGNORECASE)
+
     def _extract_expiration_date(self, doc: CanonicalDocument, blocks: List[CanonicalBlock]) -> ExtractedField[str]:
-        """Extracts expiration / end date."""
+        """Calendar end date of the agreement: a complete date right after "expire on /
+        continue until / ending on" in a sentence about the agreement or its term.
+        Relative terms ("five years after the Effective Date") are not converted."""
         for b in blocks:
-            if b.section_title and any(k in b.section_title.lower() for k in ["term", "expiration"]):
-                cue_match = self.EXPIRATION_CUES.search(b.normalized_text)
-                if cue_match:
-                    for p in self.DATE_PATTERNS:
-                        d_match = p.search(b.normalized_text)
-                        iso = iso_or_none(d_match.group(0)) if d_match else None
-                        if iso:
-                            raw_d = d_match.group(0)
-                            return ExtractedField[str](
-                                field_name="expiration_date",
-                                raw_value=raw_d,
-                                normalized_value=iso,
-                                confidence=0.85,
-                                extraction_method=ExtractionMethod.DETERMINISTIC_REGEX,
-                                evidence=b.to_evidence_ref(doc.filename),
-                                is_found=True
-                            )
-
-        return ExtractedField[str].not_found("expiration_date", "No fixed calendar expiration date identified")
-
-    def _extract_renewal_language(self, doc: CanonicalDocument, blocks: List[CanonicalBlock]) -> ExtractedField[str]:
-        """Extracts renewal conditions or automatic extension clauses."""
-        for b in blocks:
-            if any(k in b.normalized_text.lower() for k in ["automatically renew", "automatic renewal", "successive terms", "consecutive terms", "renewal term"]):
+            t = b.normalized_text
+            dates = find_dates(t)
+            if not dates:
+                continue
+            for cue in self.EXPIRATION_NEAR_CUES.finditer(t):
+                after = [d for d in dates if cue.end() - 1 <= d[0] <= cue.end() + 25]
+                if not after:
+                    continue
+                sentence = self._sentence_around(t, cue.start()).lower()
+                if not re.search(r"\bagreement\b|\bterm\b|\bcontract\b|\blicense\b", sentence):
+                    continue
+                if re.search(r"\bnotice\b|\binvoice|\bpayment", sentence):
+                    continue  # a notice or payment deadline, not the end of the agreement
+                if re.search(r"\b(?:contract|calendar|fiscal|lease|royalty)\s+(?:year|quarter)", sentence) or (
+                        "period" in sentence and not re.search(
+                            r"\b(?:the|initial)\s+term\b|\bthis\s+(?:\w+\s+)?agreement\s+(?:shall|will|is|commenc|expir|terminat)", sentence)):
+                    continue  # the end of a defined period, not of the agreement
+                start, end, iso = after[0]
                 return ExtractedField[str](
-                    field_name="renewal_language",
-                    raw_value=b.normalized_text[:120],
-                    normalized_value="Automatic / Successive Renewal Detected",
-                    confidence=0.90,
+                    field_name="expiration_date",
+                    raw_value=t[start:end],
+                    normalized_value=iso,
+                    confidence=0.8,
                     extraction_method=ExtractionMethod.DETERMINISTIC_REGEX,
                     evidence=b.to_evidence_ref(doc.filename),
                     is_found=True
                 )
 
-        return ExtractedField[str].not_found("renewal_language")
+        # The term given as a range: "for five years from February 1, 2019 through January 31, 2024".
+        for b in blocks:
+            t = b.normalized_text
+            dates = find_dates(t)
+            for d1, d2 in zip(dates, dates[1:]):
+                if d2[2] <= d1[2] or not self.DATE_RANGE_JOIN.search(t[d1[1]:d2[0]]):
+                    continue
+                lead = t[max(0, d1[0] - 160):d1[0]].lower()
+                if not re.search(r"\bterm\b|\bthis\s+(?:\w+\s+)?agreement\s+(?:shall|will|is)\b", lead) or re.search(
+                        r"\bfiscal|\bcalendar\s+year|\bquarter|\bpayment|\binvoice|\breport", lead):
+                    continue
+                return ExtractedField[str](
+                    field_name="expiration_date", raw_value=t[d2[0]:d2[1]], normalized_value=d2[2], confidence=0.75,
+                    extraction_method=ExtractionMethod.DETERMINISTIC_REGEX,
+                    evidence=b.to_evidence_ref(doc.filename), is_found=True)
+
+        return ExtractedField[str].not_found("expiration_date", "No fixed calendar expiration date identified")
+
+    # Renewal clauses ("shall automatically renew for successive one-year terms") come
+    # first; a mere mention ("any renewal term", a "Renewal Term" definition) is used
+    # only when a contract has no such clause. Same phrases as before, so whether
+    # renewal is found does not change; only which block is cited does.
+    _RENEWAL_STRONG = ("automatically renew", "automatic renewal", "successive terms", "consecutive terms")
+    _RENEWAL_WEAK = ("renewal term",)
+    # The same thing in other words. Automatic: it goes on unless someone acts.
+    _RENEWAL_AUTO = re.compile(
+        r"\bautomatically\s+(?:be\s+)?(?:\w+\s+)?(?:renew\w*|extend\w*|continue\w*|prolong\w*)"
+        r"|\b(?:renew|extend|continue|prolong)(?:ed|s)?\s+automatically"
+        r"|\bautomatic\s+(?:renewal|extension)"
+        r"|\b(?:renew\w*|extend\w*|continue\w*)\s+(?:\w+\s+){0,6}?(?:for\s+)?(?:successive|consecutive)\b"
+        r"|\bcontinue\w*\s+(?:in\s+(?:full\s+)?(?:force|effect)[\w\s]{0,20}?\s)?(?:on\s+a\s+)?(?:month|year)[\s-]+(?:to|by)[\s-]+(?:month|year)\b"
+        r"|\beffective\s+month\s+to\s+month\b"
+        r"|\bthereafter\s+(?:until|unless)\s+(?:\w+\s+)?terminated\b", re.IGNORECASE)
+    # Optional: it goes on only if a party (or both) chooses to.
+    _RENEWAL_OPTION = re.compile(
+        r"\b(?:option|right)\s+(?:to|of)\s+(?:renew|extend)(?:ing)?\s+(?:this|the)\s+(?:\w+\s+)?(?:agreement|contract|term)"
+        r"|\bmay\s+(?:be\s+)?(?:renew|extend)(?:ed)?\s+(?:this\s+agreement|the\s+(?:initial\s+)?term|for\s+(?:an?\s+)?(?:additional|further|successive))"
+        r"|\bagreement\s+(?:may|can)\s+be\s+(?:renewed|extended)\b"
+        r"|\bis\s+renewable\s+for\b|\bextend(?:able|ible)\s+for\b", re.IGNORECASE)
+
+    def _extract_renewal_language(self, doc: CanonicalDocument, blocks: List[CanonicalBlock]) -> ExtractedField[str]:
+        """Extracts renewal conditions or automatic extension clauses. raw_value is the
+        sentence that contains the renewal wording (it was the block's first 120
+        characters, which often did not contain it)."""
+        # Phrase by phrase, clearest first, so "will automatically renew" in the term
+        # clause wins over "successive terms" in a side mention earlier in the text.
+        mention: Optional[ExtractedField[str]] = None
+        for keys in (self._RENEWAL_STRONG, self._RENEWAL_AUTO, self._RENEWAL_OPTION, self._RENEWAL_WEAK):
+            if not isinstance(keys, tuple):
+                for b in blocks:
+                    for m in keys.finditer(b.normalized_text):
+                        sentence = self._clause_sentence(b.normalized_text, m.start())
+                        if not re.search(r"\bagreement\b|\bterm\b|\bcontract\b", sentence, re.I):
+                            continue
+                        # "in effect thereafter until terminated" with no first term is an
+                        # open-ended contract, not a renewal.
+                        if m.group(0).lower().startswith("thereafter") and not re.search(
+                                r"\binitial\b|\b(?:year|month)s?\b", sentence, re.I):
+                            continue
+                        auto = keys is self._RENEWAL_AUTO
+                        return ExtractedField[str](
+                            field_name="renewal_language", raw_value=sentence,
+                            normalized_value=("Automatic / Successive Renewal Detected" if auto
+                                              else "Renewal by option or agreement (not automatic)"),
+                            confidence=0.85 if auto else 0.8,
+                            extraction_method=ExtractionMethod.DETERMINISTIC_REGEX,
+                            evidence=b.to_evidence_ref(doc.filename), is_found=True)
+                continue
+            for b, hit in ((b, k) for k in keys for b in blocks if k in b.normalized_text.lower()):
+                low = b.normalized_text.lower()
+                sentence = self._clause_sentence(b.normalized_text, low.index(hit))
+                # A mention alone ("any Renewal Term", a definition) does not show that
+                # renewal is automatic (an extension may need both parties), unless its
+                # sentence says so ("shall be extended for successive one-year terms").
+                automatic = keys is self._RENEWAL_STRONG or bool(
+                    re.search(r"\b(automatic\w*|successive|consecutive|evergreen)\b", sentence, re.I))
+                return ExtractedField[str](
+                    field_name="renewal_language",
+                    raw_value=sentence,
+                    normalized_value=("Automatic / Successive Renewal Detected" if automatic
+                                      else "Renewal term mentioned (automatic renewal not shown)"),
+                    confidence=0.90 if automatic else 0.6,
+                    extraction_method=ExtractionMethod.DETERMINISTIC_REGEX,
+                    evidence=b.to_evidence_ref(doc.filename),
+                    is_found=True
+                )
+
+        return mention or ExtractedField[str].not_found("renewal_language")
+
+    @staticmethod
+    def _clause_sentence(text: str, pos: int, limit: int = 300) -> str:
+        """The sentence of `text` containing position `pos` (at most `limit` chars)."""
+        starts = [m.end() for m in re.finditer(r"[.;]\s", text[:pos])]
+        start = starts[-1] if starts else max(0, pos - limit // 2)
+        end_m = re.search(r"[.;](?:\s|$)", text[pos:])
+        end = pos + end_m.end() if end_m else len(text)
+        if end - start > limit:  # long sentence: keep the part around the match
+            start = max(start, min(pos - limit // 3, end - limit))
+            end = min(end, start + limit)
+        return " ".join(text[start:end].split())
+
+    # "governed by / construed in accordance with / interpreted under ... the laws of"
+    GOVERNING_LAW_LEAD = re.compile(
+        r'\b(?:governed|construed|interpreted|enforced|determined|performed)\b[^.;]{0,120}?\blaws?\s+of\s+(?:the\s+)?',
+        re.IGNORECASE
+    )
+    _US_STATES = ("Alabama|Alaska|Arizona|Arkansas|California|Colorado|Connecticut|Delaware|Florida|Georgia|Hawaii|"
+                  "Idaho|Illinois|Indiana|Iowa|Kansas|Kentucky|Louisiana|Maine|Maryland|Massachusetts|Michigan|"
+                  "Minnesota|Mississippi|Missouri|Montana|Nebraska|Nevada|New Hampshire|New Jersey|New Mexico|"
+                  "New York|North Carolina|North Dakota|Ohio|Oklahoma|Oregon|Pennsylvania|Rhode Island|"
+                  "South Carolina|South Dakota|Tennessee|Texas|Utah|Vermont|Virginia|Washington|West Virginia|"
+                  "Wisconsin|Wyoming|District of Columbia")
+    _OTHER_JURISDICTIONS = ("England and Wales|England|Scotland|Ireland|Ontario|British Columbia|Alberta|Quebec|"
+                            "Canada|Hong Kong|Singapore|Israel|Germany|Switzerland|the Netherlands|Netherlands|"
+                            "France|Japan|India|Australia|New South Wales|Victoria|Sweden|Norway|Denmark|"
+                            "People's Republic of China|PRC|China|Taiwan|Korea|Cayman Islands|Bermuda|Luxembourg")
+    KNOWN_JURISDICTION = re.compile(
+        r'(?:State\s+of\s+|Commonwealth\s+of\s+|Province\s+of\s+)?\b(' + _US_STATES.replace(" ", r"\s+") + "|"
+        + _OTHER_JURISDICTIONS.replace(" ", r"\s+") + r')\b',
+        re.IGNORECASE
+    )
 
     def _extract_governing_law(self, doc: CanonicalDocument, blocks: List[CanonicalBlock]) -> ExtractedField[str]:
-        """Extracts governing law jurisdiction."""
-        # Typically in later sections
-        for b in reversed(blocks):
-            if any(k in b.normalized_text.lower() for k in ["governed by", "governing law", "jurisdiction", "laws of the state of"]):
-                m = self.GOVERNING_LAW_CUES.search(b.normalized_text)
-                if m:
-                    state = m.group(1).strip()
-                    # Filter out common false positives
-                    if state.lower() not in ["this", "such", "the", "any", "which"]:
-                        return ExtractedField[str](
-                            field_name="governing_law",
-                            raw_value=m.group(0),
-                            normalized_value=state,
-                            confidence=0.88,
-                            extraction_method=ExtractionMethod.DETERMINISTIC_REGEX,
-                            evidence=b.to_evidence_ref(doc.filename),
-                            is_found=True
-                        )
+        """Governing law: the jurisdiction named right after "governed by / construed in
+        accordance with ... the laws of". Known jurisdictions are matched in any case
+        (all-caps clauses are common); other names must be capitalised."""
+        for i in range(len(blocks) - 1, -1, -1):  # the clause usually sits near the end
+            b = blocks[i]
+            t = b.normalized_text
+            # Layout analysis can split one sentence over two blocks ("...construed in
+            # accordance with the laws" | "of the state of California ..."): read the
+            # start of the next block too.
+            if i + 1 < len(blocks):
+                t = t + " " + blocks[i + 1].normalized_text[:200]
+            if "laws of" not in t.lower() and "law of" not in t.lower():
+                continue
+            for lead in self.GOVERNING_LAW_LEAD.finditer(t):
+                tail = t[lead.end():lead.end() + 70]
+                known = self.KNOWN_JURISDICTION.match(tail)
+                if known:
+                    name = " ".join(known.group(1).split())
+                    state = self._canonical_jurisdiction(name)
+                else:
+                    m = self.GOVERNING_LAW_CUES.search(t[lead.start():lead.end() + 70])
+                    state = m.group(1).strip() if m else ""
+                    if state.lower() in ("", "this", "such", "the", "any", "which", "united", "applicable"):
+                        continue
+                return ExtractedField[str](
+                    field_name="governing_law",
+                    raw_value=t[lead.start():lead.end() + len(tail.split(",")[0])][:200],
+                    normalized_value=state,
+                    confidence=0.88,
+                    extraction_method=ExtractionMethod.DETERMINISTIC_REGEX,
+                    evidence=b.to_evidence_ref(doc.filename),
+                    is_found=True
+                )
 
         return ExtractedField[str].not_found("governing_law")
+
+    def _canonical_jurisdiction(self, name: str) -> str:
+        """"NEW YORK" -> "New York", "england and wales" -> "England and Wales"."""
+        for option in (self._US_STATES + "|" + self._OTHER_JURISDICTIONS).split("|"):
+            if option.lower() == name.lower():
+                return option
+        return name.title()
+
+    _NOT_A_PAYMENT_TERM = re.compile(
+        r"\brefund|\brepa(?:y|id)|\bfails?\s+to\s+(?:cure|pay|remedy)|\bcure\s+such|\bnot\s+(?:been\s+)?(?:received|invoiced)|"
+        r"\bshall\s+not\s+invoice|\bdisput(?:e|es|ing)\b[^.;]{0,80}\b(?:notif|within)|\bone-?time\s+(?:payment|fee)|"
+        r"\bin\s+breach\b|\bhas\s+breached\b|\bwithholding\b|\bnot\s+delivered\b", re.IGNORECASE)
+    _PAYMENT_DUTY = re.compile(
+        r"\bnet\s*\(?\w+|\b(?:is|are|be|become|becomes|and)\s+(?:due|payable|paid)\b|\bdue\s+(?:and\s+payable\s+)?(?:with)?in\b|"
+        r"\b(?:shall|will|must|agrees\s+to|to)\s+(?:\w+\s+)?(?:pay|remit)\b|\bpayable\b|\bpayments?\s+(?:terms?|for|of|shall|will|is|are)\b",
+        re.IGNORECASE)
 
     def _extract_payment_terms(self, doc: CanonicalDocument, blocks: List[CanonicalBlock]) -> ExtractedField[PaymentTerms]:
         """Extracts payment term days (e.g. Net 30, within 30 days of receipt of invoice)."""
@@ -239,6 +452,10 @@ class ContractIntelligenceExtractor:
                 if not re.search(r"\binvoice|\bpay|\bnet\s*\d|\bremit", sentence):
                     continue
                 if re.search(r"\bcure|\bbreach|terminat|\bnotice\b", sentence) and "invoice" not in sentence:
+                    continue
+                # Other deadlines that mention money: a refund, a cure period, the time to
+                # send or dispute an invoice, what follows if an advance is not received.
+                if self._NOT_A_PAYMENT_TERM.search(sentence) or not self._PAYMENT_DUTY.search(sentence):
                     continue
                 num_days = int(m.group(1)) if m.group(1) else self._parse_num_days(m.group(3) or m.group(2) or "")
                 if num_days:
@@ -268,35 +485,151 @@ class ContractIntelligenceExtractor:
         return text[start + 1 if start != -1 else 0:end + 1]
 
     def _extract_termination_notice(self, doc: CanonicalDocument, blocks: List[CanonicalBlock]) -> ExtractedField[TerminationNotice]:
-        """Extracts termination notice period in days."""
+        """Termination notice period in days. A termination-for-convenience clause wins
+        over other notice periods (cure periods, breach notices) when the contract has one."""
+        at_will = self._find_at_will_termination(doc, blocks)
+        first: Optional[ExtractedField[TerminationNotice]] = None
         for b in blocks:
-            if any(k in b.normalized_text.lower() for k in ["termination", "terminate"]):
-                m = self.TERMINATION_NOTICE_CUES.search(b.normalized_text)
-                if m:
-                    num_days = self._parse_num_days(m.group(2) or m.group(1))
-                    if num_days:
-                        sentence = self._sentence_around(b.normalized_text, m.start()).lower()
-                        term_type = "Convenience" if "convenience" in sentence else "Standard / Breach"
-                        notice_obj = TerminationNotice(
-                            notice_days=num_days,
-                            termination_type=term_type,
-                            raw_text=m.group(0),
-                            evidence=b.to_evidence_ref(doc.filename)
-                        )
-                        return ExtractedField[TerminationNotice](
-                            field_name="termination_notice",
-                            raw_value=m.group(0),
-                            normalized_value=notice_obj,
-                            confidence=0.88,
-                            extraction_method=ExtractionMethod.DETERMINISTIC_REGEX,
-                            evidence=b.to_evidence_ref(doc.filename),
-                            is_found=True
-                        )
+            low = b.normalized_text.lower()
+            if "terminat" not in low:
+                continue
+            for m in self.TERMINATION_NOTICE_CUES.finditer(b.normalized_text):
+                num_days = self._parse_num_days(next((g for g in (m.group(2), m.group(1), m.group(4), m.group(3)) if g), ""))
+                if not num_days:
+                    continue
+                sentence = self._sentence_around(b.normalized_text, m.start())
+                if "terminat" not in sentence.lower():
+                    continue
+                convenience = bool(self.CONVENIENCE_CUES.search(sentence)) and not self._TRIGGERED.search(sentence)
+                notice_obj = TerminationNotice(
+                    notice_days=num_days,
+                    termination_type="Convenience" if convenience else "Standard / Breach",
+                    raw_text=m.group(0),
+                    evidence=b.to_evidence_ref(doc.filename)
+                )
+                field = ExtractedField[TerminationNotice](
+                    field_name="termination_notice",
+                    raw_value=m.group(0),
+                    normalized_value=notice_obj,
+                    confidence=0.88,
+                    extraction_method=ExtractionMethod.DETERMINISTIC_REGEX,
+                    evidence=b.to_evidence_ref(doc.filename),
+                    is_found=True
+                )
+                if convenience:
+                    return field
+                first = first or field
+        return at_will or first or ExtractedField[TerminationNotice].not_found("termination_notice")
 
-        return ExtractedField[TerminationNotice].not_found("termination_notice")
+    # Who may end it: "either party may terminate", "may be terminated by", "has the right to terminate"
+    _MAY_TERMINATE = re.compile(
+        r"\b(?:may,?|can|shall\s+have\s+the\s+(?:right|option|ability)\s+to|(?:has|have|reserves?)\s+the\s+(?:right|option)\s+to|"
+        r"will\s+have\s+the\s+(?:right|ability|option)\s+to|entitled\s+to)\s+(?:[\w,']+\s+){0,14}?terminat(?:e|ed)\b"
+        r"|\bterminable\s+by\b|\buntil\s+terminated\s+by\s+(?:either|any)\b", re.IGNORECASE)
+    _WHOLE_AGREEMENT = re.compile(
+        r"\bterminat(?:e|ed)\s+(?:\w+\s+){0,3}?(?:this|the|your)\s+(?:\S+\s+){0,3}?(?:agreement|contract|engagement|employment|term)\b"
+        r"|\b(?:this|the)\s+(?:\w+\s+){0,3}?(?:agreement|contract|engagement)\s+(?:\w+\s+){0,4}?(?:be\s+)?terminat(?:ed|able)\b"
+        r"|\bagreement\s+shall\s+be\s+terminable\b|\buntil\s+terminated\s+by\s+either\b", re.IGNORECASE)
+    # A reason is needed: then it is not termination at will.
+    _NEEDS_A_REASON = re.compile(
+        r"\bbreach|\bdefault|\bfail(?:s|ed|ure)?\b|\binsolven|\bbankrupt|\bin\s+the\s+event\b|\bupon\s+the\s+occurrence|\bcured?\b|"
+        r"\b(?:for|with)\s+(?:good\s+)?cause\b|\bchange\s+(?:of|in)\s+control|\bforce\s+majeure|\bviolat|\bif\b|\bwhere\b|\bnon-?payment|"
+        r"\bbecause\b|\bin\s+case\b|\bwhen\s+(?:one|any)\b|\bfrom\s+and\s+after\b|\bas\s+a\s+result\b|\bmutual(?:ly)?\b|\bfollowing\s+(?:a|an|any)\b|\bnot\s+(?:be\s+)?terminat", re.IGNORECASE)
+    # Even next to "for any reason" or "without cause", these show a trigger event is needed.
+    _TRIGGERED = re.compile(
+        r"\bby\s+(?:mutual\s+|written\s+)*(?:agreement|consent)\b|\bif\s+(?:the\s+)?\w+\s+(?:\w+,?\s+){0,3}?fails?\b|^\W*(?:\(\w\)\s*)?should\s|"
+        r"\bin\s+the\s+event\b|\bif\s+(?:the\s+other|either|any|such)\b|\bfor\s+cause\s+if\b|\bbecomes?\s+(?:bankrupt|insolvent)|"
+        r"\bupon\s+the\s+occurrence\b|\bwhen\s+(?:one|any)\s+of\b", re.IGNORECASE)
+    _FREELY = re.compile(r"\bat\s+any\s+time\b|\bsole\s+discretion\b|\bnotice\b|\bnotification\b", re.IGNORECASE)
+
+    def _find_at_will_termination(self, doc, blocks) -> Optional[ExtractedField[TerminationNotice]]:
+        """The clause that lets a party end the agreement without a reason, however it is
+        worded: "for convenience", or simply "either party may terminate this Agreement
+        upon sixty (60) days' notice" with no condition. The period may be stated in
+        months, redacted or absent; notice_days is then None and the clause is kept."""
+        best = None
+        for b in blocks:
+            t = b.normalized_text
+            if "terminat" not in t.lower() and "terminable" not in t.lower():
+                continue
+            for m in self._MAY_TERMINATE.finditer(t):
+                start = max((x.end() for x in re.finditer(r"[.;]\s", t[:m.start()])), default=0)
+                end_m = re.search(r"[.;](?:\s|$)", t[m.end():])
+                sentence = t[start:m.end() + (end_m.end() if end_m else len(t))][:700]
+                explicit = bool(self.CONVENIENCE_CUES.search(sentence))
+                if not self._WHOLE_AGREEMENT.search(sentence):
+                    continue
+                if explicit and self._TRIGGERED.search(sentence):
+                    continue
+                if not explicit and (self._TRIGGERED.search(sentence) or self._NEEDS_A_REASON.search(sentence) or not self._FREELY.search(sentence)):
+                    continue
+                n = next((self._parse_num_days(next((g for g in (x.group(2), x.group(1), x.group(4), x.group(3)) if g), ""))
+                          for x in self.TERMINATION_NOTICE_CUES.finditer(sentence)), None)
+                score = (explicit, n is not None)
+                if best is None or score > best[0]:
+                    best = (score, b, " ".join(sentence.split()), n)
+        if best is None:
+            return None
+        _, b, sentence, n = best
+        ref = b.to_evidence_ref(doc.filename)
+        return ExtractedField[TerminationNotice](
+            field_name="termination_notice", raw_value=sentence[:300],
+            normalized_value=TerminationNotice(notice_days=n or None, termination_type="Convenience",
+                                               raw_text=sentence[:300], evidence=ref),
+            confidence=0.85, extraction_method=ExtractionMethod.DETERMINISTIC_REGEX, evidence=ref, is_found=True)
+
+    # "between Acme Labs Inc., a Delaware corporation (...)", "2. BETA LIMITED, a company
+    # incorporated in ...", "Licensee Name: Gamma (Pty) Ltd (“Licensee”)"
+    _PARTY_WORD = r"[A-Z0-9][\w*.&'\u2019/\-]*|\((?:Pty|PTY|UK|US|No\.)\)?[^)]{0,6}\)"
+    _PARTY_INTRO = re.compile(
+        r"(?:\b(?:[Bb]etween|BETWEEN|[Aa]mong|AMONG|[Aa]nd|AND|[Bb]y|BY)\b[:\s]*|\b(?:Licensor|Licensee|Supplier|Customer|Buyer|Seller|Vendor|Client)(?:\s+Name)?:\s*|[;.\-]\s+)"
+        r"(?:\(?\d{1,2}[.)]\s*|\([a-z]\)\s*)?"
+        r"(?P<name>(?:" + _PARTY_WORD + r")(?:,?\s+(?:" + _PARTY_WORD + r"|of|and|&)){0,9}?),?\s*"
+        r"(?=an?\s+(?:[\w\-]+\s+){0,7}?(?:corporation|company|partnership|association|bank|trust|entity|Corporation|Company)\b"
+        r"|an?\s+[A-Z][a-z]+,\s|\((?:formerly|previously|f/k/a)\b|[\(\u201c\"]\s*(?:the\s+|hereinafter\s+)?[\u201c\"])")
+
+    def _parties_from_opening(self, doc: CanonicalDocument, blocks: List[CanonicalBlock]) -> List[ContractParty]:
+        """Parties introduced with what they are ("a Delaware corporation") or their short
+        name in quotes, in the opening of the agreement."""
+        head = [b for b in blocks if b.page_number <= 2]
+        text, spans = "", []
+        for b in head:
+            spans.append((len(text), b))
+            text += b.normalized_text + " "
+        start = re.search(r"\bby\s+and\s+(?:between|among)\b(?!\s+CUSTOMER)|\bbetween\s*:|\bbetween\b|\bamong\b|\bLicensor:", text, re.I)
+        if not start:
+            return []
+        stop = re.search(r"\bWHEREAS\b|\bRECITALS\b|\bWITNESSETH\b|\bBackground\b", text[start.end():])
+        end = min(start.end() + 3000, start.end() + stop.start() if stop else len(text))
+        out: List[ContractParty] = []
+        for m in self._PARTY_INTRO.finditer(text, start.start(), end):
+            name = re.sub(r"^(?:(?:and|AND|&|\d{1,2}\.)\s+)+", "", m.group("name"))
+            name = re.sub(r",\s*\d.*$", "", name).strip(" ,;")  # an address after the name
+            if name[:1].isdigit() or re.search(r"\b(?:TERMS|REV|Road|Street|Avenue)\b", name):
+                continue
+            if len(re.sub(r"[^A-Za-z]", "", name)) < 3 or re.match(
+                    r"(?i)^(?:this|the|agreement|effective|each|section|exhibit|party|parties|customer|supplier|provider|company|whereas)\b", name):
+                continue
+            if name.lower() in (p.name.lower() for p in out):
+                continue
+            block = [b for pos, b in spans if pos <= m.start("name")][-1]
+            out.append(ContractParty(name=name[:120], raw_text=m.group(0).strip()[:100], evidence=block.to_evidence_ref(doc.filename)))
+            if len(out) >= 6:
+                break
+        return out
 
     def _extract_parties(self, doc: CanonicalDocument, blocks: List[CanonicalBlock]) -> List[ContractParty]:
-        """Extracts contracting parties from Preamble or Signature blocks."""
+        """Contracting parties. The opening's own introductions come first; the older
+        patterns (cover page, company suffixes) are used when it names fewer than two."""
+        opening = self._parties_from_opening(doc, blocks)
+        if len(opening) >= 2:
+            return opening
+        found = self._parties_by_suffix(doc, blocks)
+        known = {re.sub(r"[^a-z0-9]", "", p.name.lower()) for p in found}
+        return found + [p for p in opening if not any(
+            re.sub(r"[^a-z0-9]", "", p.name.lower())[:12] in k or k in re.sub(r"[^a-z0-9]", "", p.name.lower()) for k in known)]
+
+    def _parties_by_suffix(self, doc: CanonicalDocument, blocks: List[CanonicalBlock]) -> List[ContractParty]:
         parties: List[ContractParty] = []
         preamble_blocks = [b for b in blocks if b.page_number <= 2]
 

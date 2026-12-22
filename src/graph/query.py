@@ -1,4 +1,4 @@
-"""Deterministic Cross-Contract Query Engine for ContractLens (Phase 17).
+"""Deterministic Cross-Contract Query Engine for ContractLens.
 
 Provides structured query APIs:
 - get_contract(contract_id)
@@ -9,6 +9,7 @@ Provides structured query APIs:
 - get_contracts_with_payment_term(payment_type_or_days)
 - get_contracts_with_renewal()
 - get_contracts_with_termination_notice(min_days)
+- get_contracts_with_governing_law(jurisdiction)
 - get_amendments_for_contract(contract_id)
 - get_contracts_amended_by(amendment_id)
 - get_cross_contract_party_network(party_name_or_id)
@@ -186,6 +187,29 @@ class ContractGraphQueryEngine:
                         matched_value=f.value,
                         evidence=f.evidence,
                     ))
+        return results
+
+    def get_contracts_with_governing_law(self, jurisdiction: Optional[str] = None) -> List[QueryResultItem]:
+        """Contracts whose extracted governing law matches `jurisdiction` (any case);
+        every contract with a governing law when it is empty."""
+        wanted = (jurisdiction or "").lower().strip()
+        results: List[QueryResultItem] = []
+        for f in self.index.facts_by_predicate.get("governing_law", []):
+            value = str(f.value or "")
+            if wanted and value.lower() != wanted:
+                continue
+            c_node = self.graph.nodes.get(f.subject_id)
+            if c_node:
+                results.append(QueryResultItem(
+                    entity_id=f.fact_id,
+                    entity_label=f"Governing law: {value}",
+                    entity_type="JURISDICTION",
+                    contract_id=f.document_id,
+                    contract_filename=c_node.properties.get("filename", c_node.label),
+                    matched_property="governing_law",
+                    matched_value=value,
+                    evidence=f.evidence,
+                ))
         return results
 
     def get_amendments_for_contract(self, doc_id: str) -> List[QueryResultItem]:

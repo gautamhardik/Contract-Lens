@@ -291,13 +291,20 @@ class PostgresCorpusStore(CorpusStore):
     def embedding_cache(self, model: str) -> Optional[EmbeddingCache]:
         return PgEmbeddingCache(self)
 
-    def rate_limit_hit(self, client_id: str, limit_per_minute: int) -> Optional[bool]:
-        minute = int(time.time() // 60)
+    def counter_hit(self, key: str, window_seconds: int, limit: int) -> Optional[bool]:
+        """Shared fixed-window counter in cl_rate. Rows are keyed by window length, so
+        minute and day counters live side by side and expire separately."""
+        window = max(1, int(window_seconds))
+        bucket = int(time.time() // window)
+        row_key = key if window == 60 else f"w{window}:{key}"  # minute rows keep their old keys
         with self.conn() as c:
             hits = c.execute(
                 "INSERT INTO cl_rate (client_id, minute, hits) VALUES (%s, %s, 1) "
                 "ON CONFLICT (client_id, minute) DO UPDATE SET hits = cl_rate.hits + 1 RETURNING hits",
-                (client_id, minute)).fetchone()[0]
+                (row_key, bucket)).fetchone()[0]
             if random.random() < 0.02:  # keep the table small
-                c.execute("DELETE FROM cl_rate WHERE minute < %s", (minute - 5,))
-        return int(hits) <= limit_per_minute
+                minute = int(time.time() // 60)
+                day = int(time.time() // 86400)
+                c.execute("DELETE FROM cl_rate WHERE (client_id NOT LIKE 'w%%:%%' AND minute < %s) "
+                          "OR (client_id LIKE 'w86400:%%' AND minute < %s)", (minute - 5, day - 2))
+        return int(hits) <= limit

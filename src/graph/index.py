@@ -1,4 +1,4 @@
-"""In-Memory Knowledge Graph Index for ContractLens (Phase 17).
+"""In-Memory Knowledge Graph Index for ContractLens.
 
 Provides high-efficiency O(1) indexed lookups:
 - By NodeType (contracts, parties, obligations, events, jurisdictions, payment terms).

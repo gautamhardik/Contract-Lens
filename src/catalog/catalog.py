@@ -1,4 +1,4 @@
-"""Stateless, Deeply Immutable Runtime ContractCatalog Snapshot (Phase 46).
+"""Stateless, Deeply Immutable Runtime ContractCatalog Snapshot.
 
 Provides:
 - ContractCatalog: A frozen, deeply immutable per-turn snapshot of the active corpus.

@@ -1,4 +1,4 @@
-"""Citation and Provenance Validator for ContractLens (Phase 15).
+"""Citation and Provenance Validator for ContractLens.
 
 Deterministic validator verifying:
 1. Document existence and identity match.

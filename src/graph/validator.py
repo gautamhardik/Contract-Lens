@@ -1,4 +1,4 @@
-"""Deterministic Knowledge Graph Validator for ContractLens (Phase 17).
+"""Deterministic Knowledge Graph Validator for ContractLens.
 
 Validates:
 1. Every node has a stable, non-empty identity and valid NodeType.

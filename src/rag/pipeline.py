@@ -1,17 +1,17 @@
-"""End-to-End Grounded RAG Pipeline for ContractLens (Phase 16).
+"""End-to-End Grounded RAG Pipeline for ContractLens.
 
 Integrates:
 Question
   ↓
 Hybrid RRF Retrieval (k=60)
   ↓
-Evidence Layer (Phase 15 EvidenceResolver)
+Evidence Layer (EvidenceResolver)
   ↓
 Verified EvidenceBundle
   ↓
-GroundedAnswerGenerator (Phase 16)
+GroundedAnswerGenerator
   ↓
-ClaimVerifier (Phase 16)
+ClaimVerifier
   ↓
 Audited GroundedAnswer with Verified Citations
 """

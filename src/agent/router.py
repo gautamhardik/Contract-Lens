@@ -1,4 +1,4 @@
-"""Deterministic Rule-First Intent Router for ContractLens (Phase 18 & 46).
+"""Deterministic Rule-First Intent Router for ContractLens.
 
 Categorizes user questions into constrained routes:
 - DIRECT_GRAPH: Structured entity and cross-contract relationship questions
@@ -11,6 +11,7 @@ Categorizes user questions into constrained routes:
 - UNANSWERABLE: Safety route for questions outside contractual scope
 """
 
+from src.env import env_int
 import re
 from typing import Tuple, Dict, Any, Optional
 
@@ -44,6 +45,10 @@ class AgentRouter:
         r'\bwhich contracts contain renewal\b',
         r'\bwhich contracts specify termination notice\b',
         r'\bwhich contracts have termination notice\b',
+        # General form: "which/what/list/any ... contracts|agreements ... renewal |
+        # termination notice | payment terms | net N" (the fixed phrases above missed
+        # "Which contracts have renewal provisions?").
+        r'\b(?:which|what|list|any)\b[^?]*\b(?:contracts?|agreements?)\b[^?]*\b(?:renew\w*|termination notice|notice of termination|payment terms?|net \d+)\b',
     ]
 
     OBLIGATION_TRIGGERS = [
@@ -212,9 +217,25 @@ class AgentRouter:
                 party = cls._extract_party_candidate(q, catalog, und)
                 return AgentRouteCategory.DIRECT_GRAPH, {"query_type": "contracts_for_party", "param": party, "understanding": und}
 
+        # "Which contracts are governed by New York law?": answered from the extracted
+        # governing law of every contract, not from a text search across them (which
+        # once listed a contract because of a stray "(New York)" in a press release).
+        # Only questions across contracts: a plural, or "any/each/every contract". "Which law
+        # governs this agreement?" is about one contract and is answered from its text
+        # (measured on CUAD 2026-12-22: the graph route refused 2 of 4 such questions
+        # when the extractor had missed the clause).
+        if re.search(r"\b(which|what|list|all|any|each|every)\b[^?]*\b(contracts|agreements)\b"
+                     r"|\b(any|each|every)\s+(contract|agreement)\b", q_lower) and \
+                re.search(r"\bgovern(?:ed|s|ing)?\b|\blaws? of\b|\bjurisdiction\b", q_lower):
+            from src.ingestion.extractor import ContractIntelligenceExtractor as _X
+            m = _X.KNOWN_JURISDICTION.search(q)
+            jurisdiction = _X._canonical_jurisdiction(_X, " ".join(m.group(1).split())) if m else None
+            return AgentRouteCategory.DIRECT_GRAPH, {"query_type": "contracts_with_governing_law",
+                                                     "param": jurisdiction, "understanding": und}
+
         for pat in cls.GRAPH_TERM_TRIGGERS:
             if re.search(pat, q_lower):
-                if "renewal" in q_lower:
+                if "renew" in q_lower:
                     return AgentRouteCategory.DIRECT_GRAPH, {"query_type": "contracts_with_renewal", "param": None, "understanding": und}
                 elif "termination" in q_lower:
                     days = cls._extract_number(q)
@@ -265,7 +286,9 @@ class AgentRouter:
             return AgentRouteCategory.CONTRACT_DETAILS, {"document_id": doc_id, "understanding": und}
 
         # 8. Default fallback: Unstructured Clause-Level Retrieval
-        return AgentRouteCategory.DIRECT_RETRIEVAL, {"top_k": 5, "understanding": und}
+        # 6 passages (was 5): recall@5 0.79 vs recall@10 0.89 on CUAD (scripts/eval_retrieval.py);
+        # 8 was tried and made the answer meaning check about 3x slower (more cited text).
+        return AgentRouteCategory.DIRECT_RETRIEVAL, {"top_k": env_int("CONTRACTLENS_SEARCH_TOP_K", 6), "understanding": und}
 
     ROLE_ALIASES = {
         "vendor": "vendor",

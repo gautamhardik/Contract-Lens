@@ -2,7 +2,7 @@
 
 **Phase 1 Deliverable | Date: 2026-09-19**  
 **Audit Target**: `Data/raw/` (Immutable Source Corpus)  
-**Manifest Path**: [`Data/corpus_manifest.json`](file:///c:/Users/hiten/Downloads/ContractLens/Data/corpus_manifest.json)
+**Manifest Path**: [`Data/corpus_manifest.json`](corpus_manifest.json)
 
 ---
 

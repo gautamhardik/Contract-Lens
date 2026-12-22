@@ -1,4 +1,4 @@
-"""Knowledge Graph & Cross-Contract Reasoning Module for ContractLens (Phase 17).
+"""Knowledge Graph & Cross-Contract Reasoning Module for ContractLens.
 
 Provides:
 - KnowledgeGraph data structures (NodeType, EdgeType, GraphNode, GraphEdge, GraphFact, KnowledgeGraph).

@@ -1,6 +1,6 @@
 # Empirical Grounded RAG & Verification Report (Phase 16)
 
-> **Not valid as an accuracy measure (2026-12-18).** `run_rag_benchmark.py` answers with `FakeLLMProvider` (canned responses) and restricts retrieval to each question's gold document (`filter_doc_ids=q.target_documents`). The numbers below describe that setup, not the system. See `docs/AUDIT_FINDINGS.md` §1.4.
+> **Not valid as an accuracy measure (2026-12-18).** `run_rag_benchmark.py` answers with `FakeLLMProvider` (canned responses) and restricts retrieval to each question's gold document (`filter_doc_ids=q.target_documents`). The numbers below describe that setup, not the system. See `docs/internal/AUDIT_FINDINGS.md` §1.4.
 
 
 Evaluates the Grounded RAG & Claim Verification Engine across all 40 questions of the ContractLens golden benchmark.

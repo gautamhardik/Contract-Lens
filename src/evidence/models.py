@@ -1,11 +1,11 @@
-"""Evidence Layer Models for ContractLens (Phase 15).
+"""Evidence Layer Models for ContractLens.
 
 Defines strongly-typed, immutable evidence representations:
 - ValidationStatus: Deterministic status enumeration.
 - EvidenceSpan: Granular supporting text span anchored to a canonical block and bounding box.
 - EvidenceCitation: Verifiable citation pointing to authoritative document coordinates.
 - EvidenceValidation: Granular validation checks for provenance integrity.
-- EvidenceBundle: Standardized container delivered to downstream Grounded RAG (Phase 16).
+- EvidenceBundle: Standardized container delivered to downstream Grounded RAG.
 """
 
 from enum import Enum
@@ -80,7 +80,7 @@ class EvidenceValidation(BaseModel):
 
 
 class EvidenceBundle(BaseModel):
-    """Formal interface connecting Retrieval to Grounded RAG (Phase 16).
+    """Formal interface connecting Retrieval to Grounded RAG.
 
     Preserves full retrieval provenance, deduplicated evidence spans in canonical
     reading order, validated citations, and comprehensive validation summaries.

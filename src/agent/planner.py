@@ -1,4 +1,4 @@
-"""Agent Planner Abstraction and Implementations for ContractLens (Phase 18).
+"""Agent Planner Abstraction and Implementations for ContractLens.
 
 Provides:
 - BaseAgentPlanner: Abstract interface generating structured tool calls.
@@ -37,7 +37,7 @@ class DeterministicPlanner(BaseAgentPlanner):
             ))
 
         elif route == AgentRouteCategory.DIRECT_RETRIEVAL:
-            top_k = route_params.get("top_k", 5)
+            top_k = route_params.get("top_k", 6)
             filter_doc_ids = route_params.get("filter_doc_ids")
             calls.append(ToolCall(
                 tool_name="search_contract_evidence",
@@ -116,7 +116,7 @@ class DeterministicPlanner(BaseAgentPlanner):
 
         elif route == AgentRouteCategory.UNANSWERABLE:
             # Unanswerable route: Do not retrieve irrelevant noisy chunks; proceed directly to grounding with empty bundle
-            # which reliably triggers the Phase 16 controlled insufficient evidence state
+            # which reliably triggers the controlled insufficient-evidence answer
             pass
 
         elif route == AgentRouteCategory.COMPARISON_QUERY:

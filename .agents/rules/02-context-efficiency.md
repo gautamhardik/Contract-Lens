@@ -1,6 +1,6 @@
 # Rule 02: Context Efficiency & Memory System
 
-1. **Read Memory First**: Read project-context documents in `docs/agent-context/` before exploring source code.
+1. **Read Memory First**: Read project-context documents in `docs/internal/agent-context/` before exploring source code.
 2. **No Repository Scanning**: Do not scan the entire repository or recursively list directories for routine tasks.
 3. **Use the Memory Map**:
    - Locate files via `FILE_MAP.md`.

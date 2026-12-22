@@ -1,4 +1,4 @@
-"""Cross-Encoder Reranking Interface for ContractLens (Phase 14).
+"""Cross-Encoder Reranking Interface for ContractLens.
 
 Provides a modular reranker interface that re-ranks retrieved Top-K candidate chunks
 without fetching new documents or modifying chunk provenance.

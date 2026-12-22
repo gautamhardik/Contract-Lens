@@ -11,6 +11,10 @@ Environment:
 - NVIDIA_MODEL_NAME          default: nvidia/nemotron-3.5-super-vl-120b-a12b
 - NVIDIA_TIMEOUT_SECONDS     default 45
 - NVIDIA_MAX_TOKENS          default 1500
+- NVIDIA_MAX_ATTEMPTS        default 3 (tries per call; see src/rag/resilience.py)
+
+OpenRouterProvider (below) is the same client pointed at OpenRouter's
+OpenAI-compatible API, with OPENROUTER_* settings and its own circuit breaker.
 """
 
 from __future__ import annotations
@@ -27,12 +31,14 @@ import urllib.error
 import urllib.request
 from typing import Any, Dict, Optional
 
+from src.rag import resilience
 from src.rag.generator import BaseLLMProvider, LLMUnavailableError
 
 logger = logging.getLogger("contractlens.nvidia")
 
 DEFAULT_MODEL = "nvidia/nemotron-3.5-super-vl-120b-a12b"
 BASE_URL = "https://integrate.api.nvidia.com/v1"
+OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 
 
 def _metrics():
@@ -87,6 +93,18 @@ class NvidiaNIMProvider(BaseLLMProvider):
 
     DEFAULT_MODEL = DEFAULT_MODEL
     ENDPOINT_URL = f"{BASE_URL}/chat/completions"
+    MODELS_URL = f"{BASE_URL}/models"
+    ENV_PREFIX = "NVIDIA"
+    LABEL = "nvidia"
+    DEFAULT_FALLBACKS: tuple = (DEFAULT_MODEL,)
+    # How to ask for an answer without hidden reasoning on this API.
+    # No hidden reasoning by default. On 81 questions about unseen contracts it made answers
+    # 3-4 times slower (median 26-27 s against 7-9 s) and they were no better: 67 correct
+    # and 7 declined with it, 71 and 0 without (2026-12-22, README "Quality").
+    # NVIDIA_THINKING=on brings it back.
+    DEFAULT_THINKING = "off"
+    THINK_KEY = "chat_template_kwargs"
+    THINK_OFF: Dict[str, Any] = {"enable_thinking": False}
 
     _model_check_lock = threading.Lock()
     _model_check: Dict[str, Any] = {}
@@ -96,32 +114,43 @@ class NvidiaNIMProvider(BaseLLMProvider):
         api_key: Optional[str] = None,
         model_name: Optional[str] = None,
         timeout_seconds: Optional[float] = None,
-        max_retries: int = 2,
+        max_retries: Optional[int] = None,
         max_tokens: Optional[int] = None,
         fallback_provider: Optional[BaseLLMProvider] = None,  # accepted for backward compatibility; unused
     ):
-        self.api_key = api_key or os.environ.get("NVIDIA_API_KEY", "")
-        self.model_name = model_name or os.environ.get("NVIDIA_MODEL_NAME") or DEFAULT_MODEL
+        p = self.ENV_PREFIX
+        self.breaker = self._breaker()
+        self._served = threading.local()  # the model that wrote this thread's last answer
+        self.api_key = api_key or os.environ.get(f"{p}_API_KEY", "")
+        self.model_name = model_name or os.environ.get(f"{p}_MODEL_NAME") or self.DEFAULT_MODEL
         # Providers retire models with little notice. If the configured model is gone,
         # the next listed model takes over; the switch is logged, counted and shown in
         # /api/health, so it is never silent.
         self.configured_model = self.model_name
-        listed = os.environ.get("NVIDIA_FALLBACK_MODELS")
-        candidates = listed.split(",") if listed is not None else [DEFAULT_MODEL]
+        listed = os.environ.get(f"{p}_FALLBACK_MODELS")
+        candidates = listed.split(",") if listed is not None else list(self.DEFAULT_FALLBACKS)
         self.fallback_models = [c.strip() for c in candidates if c.strip() and c.strip() != self.model_name]
         # NVIDIA_THINKING=off sends chat_template_kwargs.enable_thinking=false: the model
         # answers without hidden reasoning (several times faster; measure accuracy first).
-        self.thinking = env("NVIDIA_THINKING", "on").lower() not in ("off", "false", "0", "no")
+        self.thinking = env(f"{p}_THINKING", self.DEFAULT_THINKING).lower() not in ("off", "false", "0", "no")
         self._kwargs_rejected = False
         self.failover_reason: Optional[str] = None
         self._switch_lock = threading.Lock()
-        self.timeout_seconds = float(timeout_seconds or env_float("NVIDIA_TIMEOUT_SECONDS", 45.0))
-        self.max_tokens = int(max_tokens or env_int("NVIDIA_MAX_TOKENS", 1500))
-        self.max_retries = max(1, max_retries)
+        self.timeout_seconds = float(timeout_seconds or env_float(f"{p}_TIMEOUT_SECONDS", 45.0))
+        self.max_tokens = int(max_tokens or env_int(f"{p}_MAX_TOKENS", 1500))
+        self.max_retries = max(1, max_retries if max_retries is not None else env_int(f"{p}_MAX_ATTEMPTS", 3))
+
+    @staticmethod
+    def _breaker() -> resilience.CircuitBreaker:
+        return resilience.chat_breaker
 
     @property
     def name(self) -> str:
-        return f"nvidia:{self.model_name}"
+        served = getattr(self._served, "model", None)
+        return f"{self.LABEL}:{served or self.model_name}"
+
+    def _extend_payload(self, payload: Dict[str, Any]) -> None:
+        """Provider-specific request fields (none for NVIDIA)."""
 
     def _fail_over(self, failed_model: str, reason: str, offered: Optional[set] = None) -> bool:
         """Switch to the next fallback model. Returns False when none is left."""
@@ -135,14 +164,14 @@ class NvidiaNIMProvider(BaseLLMProvider):
                 self.model_name = candidate
                 self.failover_reason = f"{failed_model}: {reason}"
                 logger.error("LLM model '%s' is unavailable (%s); now using fallback model '%s'. "
-                             "Update NVIDIA_MODEL_NAME.", failed_model, reason, candidate)
+                             "Update %s_MODEL_NAME.", failed_model, reason, candidate, self.ENV_PREFIX)
                 m = _metrics()
                 if m:
                     m.record_event("llm_model_failover")
                 return True
             return False
 
-    def _post(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+    def _post(self, payload: Dict[str, Any], timeout: Optional[float] = None) -> Dict[str, Any]:
         req = urllib.request.Request(
             self.ENDPOINT_URL,
             data=json.dumps(payload).encode("utf-8"),
@@ -153,12 +182,20 @@ class NvidiaNIMProvider(BaseLLMProvider):
             },
             method="POST",
         )
-        with urllib.request.urlopen(req, timeout=self.timeout_seconds) as resp:
+        with urllib.request.urlopen(req, timeout=timeout or self.timeout_seconds) as resp:
             return json.loads(resp.read().decode("utf-8"))
 
-    def generate(self, system_prompt: str, user_prompt: str, purpose: str = "answer") -> str:
+    def generate(self, system_prompt: str, user_prompt: str, purpose: str = "answer",
+                 thinking: Optional[bool] = None, max_seconds: Optional[float] = None) -> str:
+        """One chat completion, returned as text.
+
+        `thinking=False` asks for an answer without hidden reasoning for this call only
+        (used for short checks such as the answer judge). Raises LLMUnavailableError when
+        no answer could be had within the attempts, the circuit breaker or the request's
+        time budget (see src/rag/resilience.py).
+        """
         if not self.api_key:
-            raise LLMUnavailableError("NVIDIA_API_KEY is not configured.")
+            raise LLMUnavailableError(f"{self.ENV_PREFIX}_API_KEY is not configured.")
 
         payload = {
             "model": self.model_name,
@@ -169,29 +206,47 @@ class NvidiaNIMProvider(BaseLLMProvider):
             "temperature": 0.0,
             "max_tokens": self.max_tokens,
         }
-        if not self.thinking:
-            payload["chat_template_kwargs"] = {"enable_thinking": False}
+        # Reports, registers and other formats are long: give them room at once instead of
+        # cutting them off at the limit and writing them a second time.
+        if "ANSWER FORMAT" in user_prompt:
+            payload["max_tokens"] = self.max_tokens * 2
+        token_ceiling = max(self.max_tokens * 2, payload["max_tokens"] * 3 // 2)
+        self._extend_payload(payload)
+        self._served.model = None
+        use_thinking = self.thinking if thinking is None else (thinking and self.thinking)
+        if not use_thinking and not self._kwargs_rejected:
+            payload[self.THINK_KEY] = dict(self.THINK_OFF)
         m = _metrics()
         last_error = "unknown error"
         attempt = 0
         while attempt < self.max_retries:
             attempt += 1
             payload["model"] = self.model_name
-            t0 = time.perf_counter()
             try:
-                body = self._post(payload)
+                self.breaker.before_call()
+                timeout = resilience.call_timeout(min(self.timeout_seconds, max_seconds or self.timeout_seconds))
+            except (resilience.CircuitOpenError, resilience.DeadlineExceeded) as ex:
+                if m:
+                    m.record_llm_call(purpose, self.model_name, "skipped", 0.0, error=str(ex))
+                raise LLMUnavailableError(str(ex)) from ex
+            t0 = time.perf_counter()
+            retry_after: Optional[float] = None
+            try:
+                body = self._post(payload, timeout=timeout)
+                self.breaker.record_success()
                 elapsed = time.perf_counter() - t0
                 usage = body.get("usage") or {}
+                self._served.model = body.get("model") or payload["model"]
                 msg = ((body.get("choices") or [{}])[0].get("message") or {})
                 content = (msg.get("content") or "").strip()
                 if m:
                     m.record_llm_call(purpose, self.model_name, "ok" if content else "empty", elapsed,
                                       int(usage.get("prompt_tokens") or 0), int(usage.get("completion_tokens") or 0))
                 finish = (body.get("choices") or [{}])[0].get("finish_reason")
-                if content and finish == "length" and payload["max_tokens"] < self.max_tokens * 2:
+                if content and finish == "length" and payload["max_tokens"] < token_ceiling:
                     # The answer was cut off at the token limit: ask again with more room
                     # once, rather than return half a sentence.
-                    payload["max_tokens"] = self.max_tokens * 2
+                    payload["max_tokens"] = token_ceiling
                     attempt -= 1
                     continue
                 if content:
@@ -202,8 +257,8 @@ class NvidiaNIMProvider(BaseLLMProvider):
                 # for the answer; doubling the budget did not (3000 tokens of reasoning
                 # were observed on a 1500-token budget).
                 last_error = "model returned reasoning but no answer text"
-                if "chat_template_kwargs" not in payload:
-                    payload["chat_template_kwargs"] = {"enable_thinking": False}
+                if self.THINK_KEY not in payload and not self._kwargs_rejected:
+                    payload[self.THINK_KEY] = dict(self.THINK_OFF)
                     attempt -= 1
                     continue
                 break
@@ -213,28 +268,36 @@ class NvidiaNIMProvider(BaseLLMProvider):
                 last_error = f"HTTP {he.code}: {detail}"
                 if m:
                     m.record_llm_call(purpose, self.model_name, f"http_{he.code}", elapsed, error=last_error)
-                logger.warning("NVIDIA NIM %s (attempt %d/%d, model %s)", last_error, attempt, self.max_retries, self.model_name)
+                logger.warning("%s %s (attempt %d/%d, model %s)", self.LABEL, last_error, attempt, self.max_retries, self.model_name)
                 if he.code in (404, 410):  # model retired or unknown: try the next one now
+                    self.breaker.record_success()  # the endpoint itself answered
                     if self._fail_over(payload["model"], f"HTTP {he.code}"):
                         attempt = 0
                         continue
                     break
-                if he.code == 400 and "chat_template_kwargs" in payload and not self._kwargs_rejected:
+                if he.code == 400 and self.THINK_KEY in payload and not self._kwargs_rejected:
                     # This model does not accept the reasoning switch: send without it.
                     self._kwargs_rejected = True
                     self.thinking = True
-                    payload.pop("chat_template_kwargs")
+                    payload.pop(self.THINK_KEY)
                     attempt -= 1
                     continue
-                if he.code not in (408, 429, 500, 502, 503, 504):
-                    break
+                if he.code not in resilience.RETRYABLE_STATUS:
+                    break  # a request problem (bad key, bad input): retrying will not help
+                self.breaker.record_failure()
+                retry_after = resilience.parse_retry_after(he.headers.get("Retry-After") if he.headers else None)
             except Exception as ex:  # timeouts, connection resets
                 elapsed = time.perf_counter() - t0
                 last_error = f"{type(ex).__name__}: {ex}"
+                self.breaker.record_failure()
                 if m:
                     m.record_llm_call(purpose, self.model_name, "error", elapsed, error=last_error)
-                logger.warning("NVIDIA NIM call failed (attempt %d/%d): %s", attempt, self.max_retries, last_error)
-            time.sleep(min(4.0, 1.0 * attempt))
+                logger.warning("%s call failed (attempt %d/%d): %s", self.LABEL, attempt, self.max_retries, last_error)
+            if attempt >= self.max_retries:
+                break
+            if not resilience.sleep_within_budget(resilience.backoff_delay(attempt, retry_after)):
+                last_error += " (no time left in the request budget to retry)"
+                break
         raise LLMUnavailableError(last_error)
 
     def check_model(self, ttl_seconds: float = 600.0) -> Dict[str, Any]:
@@ -246,10 +309,10 @@ class NvidiaNIMProvider(BaseLLMProvider):
                 return cached
         result: Dict[str, Any] = {"model": self.model_name, "checked_at": now}
         if not self.api_key:
-            result.update(available=False, reason="NVIDIA_API_KEY not configured")
+            result.update(available=False, reason=f"{self.ENV_PREFIX}_API_KEY not configured")
         else:
             try:
-                req = urllib.request.Request(f"{BASE_URL}/models", headers={"Authorization": f"Bearer {self.api_key}"})
+                req = urllib.request.Request(self.MODELS_URL, headers={"Authorization": f"Bearer {self.api_key}"})
                 with urllib.request.urlopen(req, timeout=10) as resp:
                     ids = {d.get("id") for d in json.loads(resp.read().decode("utf-8")).get("data", [])}
                 if self.model_name not in ids:
@@ -265,3 +328,42 @@ class NvidiaNIMProvider(BaseLLMProvider):
         with self._model_check_lock:
             self._model_check[result["model"]] = result
         return result
+
+
+class OpenRouterProvider(NvidiaNIMProvider):
+    """The same client on OpenRouter (https://openrouter.ai/api/v1), used as the backup
+    when NVIDIA's chat API fails. Free models (ids ending ":free") allow 20 requests a
+    minute and 50 a day on an account that has not bought credits, so it is meant for
+    outages, not as the main provider of a public demo.
+
+    Environment: OPENROUTER_API_KEY, OPENROUTER_MODEL_NAME (default: the free version
+    of the NVIDIA model), OPENROUTER_FALLBACK_MODELS, OPENROUTER_THINKING,
+    OPENROUTER_TIMEOUT_SECONDS, OPENROUTER_MAX_TOKENS, OPENROUTER_MAX_ATTEMPTS.
+    """
+
+    DEFAULT_MODEL = "nvidia/nemotron-3.5-super-vl:free"
+    ENDPOINT_URL = f"{OPENROUTER_BASE_URL}/chat/completions"
+    MODELS_URL = f"{OPENROUTER_BASE_URL}/models"
+    ENV_PREFIX = "OPENROUTER"
+    LABEL = "openrouter"
+    # Tried by OpenRouter itself, in this order, when the model before is down or
+    # rate-limited (the "models" request field). Measured 2026-12-22: these answer with
+    # reasoning switched off; z-ai/glm-5.3:free does not (reasoning is mandatory).
+    DEFAULT_FALLBACKS = ("nvidia/nemotron-3.5-lightning:free", "google/gemma-4-31b-it:free",
+                         "google/gemma-4-26b-a4b-it:free")
+    # The backup answers when time is short: no hidden reasoning by default (with it,
+    # the free route returned empty answers on long prompts, 2026-12-22).
+    DEFAULT_THINKING = "off"
+    THINK_KEY = "reasoning"
+    THINK_OFF = {"enabled": False}
+    _model_check: Dict[str, Any] = {}
+
+    @staticmethod
+    def _breaker() -> resilience.CircuitBreaker:
+        return resilience.backup_chat_breaker
+
+    def _extend_payload(self, payload: Dict[str, Any]) -> None:
+        chain = [m for m in self.fallback_models if m != self.model_name][:3]
+        if chain:
+            payload["models"] = chain
+            payload["route"] = "fallback"

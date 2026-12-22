@@ -1,113 +1,156 @@
-/* ContractLens Authentic Claude Light Mode Design Tokens */
+/* ContractLens design tokens.
+   Dark is the default theme; [data-theme='light'] overrides it.
+   Colour roles: violet/cyan = the product ("the lens"), amber = evidence from a
+   contract (citations, highlights). Amber is never used for decoration. */
 :root {
-  /* Claude Light Mode Surfaces */
-  --bg-canvas: #fbf9f5;             /* Claude signature warm cream / eggshell canvas */
-  --bg-sidebar: #f5f1eb;            /* Claude warm parchment sidebar/header */
-  --bg-surface: #ffffff;            /* Pure clean card surface */
-  --bg-surface-elevated: #ffffff;   /* Elevated card surface */
-  --bg-surface-hover: #f0eae1;      /* Hover surface */
-  --bg-input: #ffffff;              /* Crisp white input box */
+  color-scheme: dark;
 
-  /* Claude Signature Terracotta Accent */
-  --accent-terracotta: #cc785c;      /* Claude primary warm terracotta */
-  --accent-terracotta-hover: #b8674c;
-  --accent-terracotta-dim: rgba(204, 120, 92, 0.10);
-  --accent-terracotta-glow: rgba(204, 120, 92, 0.20);
-  --accent-terracotta-border: rgba(204, 120, 92, 0.30);
+  /* Surfaces */
+  --bg-canvas: #08090d;
+  --bg-raised: #0e1016;
+  --bg-surface: rgba(255, 255, 255, 0.035);
+  --bg-surface-solid: #12141b;
+  --bg-surface-hover: rgba(255, 255, 255, 0.07);
+  --bg-inset: rgba(0, 0, 0, 0.28);
+  --bg-glass: rgba(16, 18, 26, 0.72);
+  --bg-overlay: rgba(4, 5, 8, 0.66);
 
-  /* Warm Claude Muted Tones */
-  --accent-amber: #c87640;
-  --accent-sand: #7b746d;
+  /* Text */
+  --text-primary: #f3f4f8;
+  --text-secondary: #b4b8c7;
+  --text-muted: #8389a0;
+  --text-faint: #5b6077;
+  --text-on-accent: #ffffff;
 
-  /* Typography Colors (High-legibility charcoal and soft sepia) */
-  --text-primary: #1f1e1d;          /* Deep warm espresso/charcoal */
-  --text-secondary: #3f3c38;        /* Deep readable warm slate */
-  --text-muted: #5c5750;            /* Dark readable warm stone (high contrast) */
-  --text-faint: #787168;            /* Legible tertiary tone */
+  /* Lines */
+  --border-subtle: rgba(255, 255, 255, 0.07);
+  --border-medium: rgba(255, 255, 255, 0.12);
+  --border-bright: rgba(255, 255, 255, 0.22);
 
-  /* Hairline Borders */
-  --border-subtle: #e8e2d8;         /* Claude delicate border */
-  --border-medium: #dad3c7;         /* Balanced border */
-  --border-bright: #c8c0b2;         /* Focus border */
+  /* Brand: the lens */
+  --accent: #8b6cff;
+  --accent-strong: #7654ff;
+  --accent-2: #2fd6f0;
+  --accent-dim: rgba(139, 108, 255, 0.14);
+  --accent-border: rgba(139, 108, 255, 0.38);
+  --accent-glow: rgba(139, 108, 255, 0.45);
+  --gradient-brand: linear-gradient(120deg, #8b6cff 0%, #5e9bff 48%, #2fd6f0 100%);
+  --gradient-text: linear-gradient(100deg, #c9b8ff 0%, #9db8ff 45%, #7fe9fb 100%);
 
-  /* Forensic State Semantics (Soft and refined) */
-  --signal-success: #2e7d32;
-  --signal-success-dim: rgba(46, 125, 50, 0.10);
-  --signal-warning: #d97706;
-  --signal-warning-dim: rgba(217, 119, 6, 0.10);
-  --signal-danger: #c53030;
-  --signal-danger-dim: rgba(197, 48, 48, 0.10);
-  --signal-cyan: #0284c7;
-  --signal-cyan-dim: rgba(2, 132, 199, 0.10);
+  /* Evidence: the highlighter */
+  --evidence: #ffc46b;
+  --evidence-strong: #ffb13d;
+  --evidence-dim: rgba(255, 196, 107, 0.13);
+  --evidence-border: rgba(255, 196, 107, 0.4);
+  --evidence-glow: rgba(255, 196, 107, 0.32);
 
-  /* Refined Editorial Typography Stacks */
-  --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-  --font-serif: 'Newsreader', Georgia, 'Times New Roman', serif;
-  --font-mono: 'JetBrains Mono', 'SF Mono', Consolas, Monaco, monospace;
+  /* Status */
+  --signal-success: #4ade9a;
+  --signal-success-dim: rgba(74, 222, 154, 0.13);
+  --signal-warning: #f8b84e;
+  --signal-warning-dim: rgba(248, 184, 78, 0.13);
+  --signal-danger: #ff7a85;
+  --signal-danger-dim: rgba(255, 122, 133, 0.13);
+  --signal-cyan: #2fd6f0;
+  --signal-cyan-dim: rgba(47, 214, 240, 0.13);
 
-  /* Elevation Shadows (Soft Natural Claude Light Shadows) */
-  --shadow-ambient: 0 1px 3px rgba(0, 0, 0, 0.05), 0 1px 2px rgba(0, 0, 0, 0.04);
-  --shadow-panel: 0 4px 20px -2px rgba(0, 0, 0, 0.08), 0 0 1px rgba(0, 0, 0, 0.12);
-  --shadow-terracotta-glow: 0 0 16px -2px rgba(204, 120, 92, 0.25);
-  --shadow-floating: 0 12px 36px -4px rgba(0, 0, 0, 0.10), 0 0 1px rgba(0, 0, 0, 0.15);
+  /* Type */
+  --font-sans: 'Geist', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --font-display: 'Instrument Serif', 'Newsreader', Georgia, 'Times New Roman', serif;
+  --font-mono: 'Geist Mono', 'JetBrains Mono', 'SF Mono', Consolas, Monaco, monospace;
 
-  /* Transitions */
-  --transition-fast: 150ms cubic-bezier(0.16, 1, 0.3, 1);
-  --transition-smooth: 240ms cubic-bezier(0.16, 1, 0.3, 1);
+  /* Shape */
+  --radius-xs: 6px;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --radius-xl: 28px;
+  --radius-pill: 999px;
+
+  /* Depth */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 10px 30px -10px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.04);
+  --shadow-lg: 0 30px 80px -20px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.06);
+  --shadow-accent: 0 8px 32px -8px var(--accent-glow);
+  --shadow-evidence: 0 0 0 1px var(--evidence-border), 0 8px 30px -10px var(--evidence-glow);
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --dur-fast: 160ms;
+  --dur: 280ms;
+  --dur-slow: 620ms;
+
+  /* Layout */
+  --rail-width: 68px;
+  --topbar-height: 56px;
+  --blur: 22px;
+
+  /* 3D scene colours (read by the WebGL scene) */
+  --scene-bg: #08090d;
+  --scene-page: #232739;
+  --scene-line: #6c749c;
 }
 
-/* Claude Dark Mode Theme Palette */
-[data-theme='dark'] {
-  /* Warm Charcoal / Obsidian Surfaces */
-  --bg-canvas: #181716;             /* Signature Claude Dark deep warm canvas */
-  --bg-sidebar: #1e1d1b;            /* Slightly elevated dark sidebar */
-  --bg-surface: #262422;            /* Clean card surface */
-  --bg-surface-elevated: #2d2b28;   /* Elevated card surface */
-  --bg-surface-hover: #35322e;      /* Hover state */
-  --bg-input: #262422;              /* Input background */
+[data-theme='light'] {
+  color-scheme: light;
 
-  /* Claude Signature Terracotta Accent in Dark Mode */
-  --accent-terracotta: #da8a6e;      /* Slightly brighter terracotta for dark contrast */
-  --accent-terracotta-hover: #e69d84;
-  --accent-terracotta-dim: rgba(218, 138, 110, 0.16);
-  --accent-terracotta-glow: rgba(218, 138, 110, 0.28);
-  --accent-terracotta-border: rgba(218, 138, 110, 0.38);
+  --bg-canvas: #f4f3ef;
+  --bg-raised: #faf9f6;
+  --bg-surface: rgba(255, 255, 255, 0.78);
+  --bg-surface-solid: #ffffff;
+  --bg-surface-hover: rgba(20, 22, 30, 0.05);
+  --bg-inset: rgba(20, 22, 30, 0.045);
+  --bg-glass: rgba(255, 255, 255, 0.76);
+  --bg-overlay: rgba(30, 32, 44, 0.32);
 
-  /* Warm Muted Tones */
-  --accent-amber: #e08b52;
-  --accent-sand: #a89f94;
+  --text-primary: #14151b;
+  --text-secondary: #40434f;
+  --text-muted: #636778;
+  --text-faint: #8d91a1;
 
-  /* Typography Colors (Soft, glare-free high legibility) */
-  --text-primary: #ede8e1;          /* Warm soft parchment white */
-  --text-secondary: #c4bcb0;        /* Readable warm muted cream */
-  --text-muted: #968e82;            /* Clear tertiary label */
-  --text-faint: #6e675e;            /* Subtle details */
+  --border-subtle: rgba(20, 22, 30, 0.08);
+  --border-medium: rgba(20, 22, 30, 0.14);
+  --border-bright: rgba(20, 22, 30, 0.26);
 
-  /* Hairline Borders */
-  --border-subtle: #383531;         /* Faint dark border */
-  --border-medium: #48433e;         /* Distinct container border */
-  --border-bright: #605952;         /* Focus border */
+  --accent: #5b3df5;
+  --accent-strong: #4a2ce0;
+  --accent-2: #0891b2;
+  --accent-dim: rgba(91, 61, 245, 0.09);
+  --accent-border: rgba(91, 61, 245, 0.3);
+  --accent-glow: rgba(91, 61, 245, 0.3);
+  --gradient-brand: linear-gradient(120deg, #5b3df5 0%, #3b6cf6 48%, #0891b2 100%);
+  --gradient-text: linear-gradient(100deg, #5b3df5 0%, #3b6cf6 45%, #0891b2 100%);
 
-  /* Forensic State Semantics (Luminous dark variants) */
-  --signal-success: #4ade80;
-  --signal-success-dim: rgba(74, 222, 128, 0.14);
-  --signal-warning: #fbbf24;
-  --signal-warning-dim: rgba(251, 191, 36, 0.14);
-  --signal-danger: #f87171;
-  --signal-danger-dim: rgba(248, 113, 113, 0.14);
-  --signal-cyan: #38bdf8;
-  --signal-cyan-dim: rgba(56, 189, 248, 0.14);
+  --evidence: #b45f06;
+  --evidence-strong: #d97706;
+  --evidence-dim: rgba(245, 166, 35, 0.16);
+  --evidence-border: rgba(217, 119, 6, 0.42);
+  --evidence-glow: rgba(245, 166, 35, 0.3);
 
-  /* Dark Mode Elevation Shadows */
-  --shadow-ambient: 0 1px 3px rgba(0, 0, 0, 0.35), 0 1px 2px rgba(0, 0, 0, 0.25);
-  --shadow-panel: 0 4px 20px -2px rgba(0, 0, 0, 0.50), 0 0 1px rgba(255, 255, 255, 0.08);
-  --shadow-terracotta-glow: 0 0 16px -2px rgba(218, 138, 110, 0.35);
-  --shadow-floating: 0 12px 36px -4px rgba(0, 0, 0, 0.60), 0 0 1px rgba(255, 255, 255, 0.12);
+  --signal-success: #0f8a55;
+  --signal-success-dim: rgba(15, 138, 85, 0.1);
+  --signal-warning: #b45f06;
+  --signal-warning-dim: rgba(217, 119, 6, 0.12);
+  --signal-danger: #c8323f;
+  --signal-danger-dim: rgba(200, 50, 63, 0.1);
+  --signal-cyan: #0891b2;
+  --signal-cyan-dim: rgba(8, 145, 178, 0.1);
+
+  --shadow-sm: 0 1px 2px rgba(20, 22, 30, 0.06);
+  --shadow-md: 0 10px 30px -12px rgba(20, 22, 30, 0.18), 0 0 0 1px rgba(20, 22, 30, 0.05);
+  --shadow-lg: 0 30px 80px -24px rgba(20, 22, 30, 0.28), 0 0 0 1px rgba(20, 22, 30, 0.06);
+
+  --scene-bg: #f4f3ef;
+  --scene-page: #dcdaf0;
+  --scene-line: #7d82a3;
 }
 
 @media (prefers-reduced-motion: reduce) {
   :root {
-    --transition-fast: 0ms !important;
-    --transition-smooth: 0ms !important;
+    --dur-fast: 0ms;
+    --dur: 0ms;
+    --dur-slow: 0ms;
   }
 }

@@ -1,4 +1,4 @@
-"""Contract Intelligence Schema for ContractLens (Phase 5 & 6).
+"""Contract Intelligence Schema for ContractLens.
 
 Defines strongly-typed models for extracted contract facts (parties, dates,
 governing laws, payment terms, termination notices, amendment modifications)

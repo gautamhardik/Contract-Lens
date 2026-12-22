@@ -1,4 +1,4 @@
-"""Controlled LLM Tool Planner for ContractLens (Phase 41).
+"""Controlled LLM Tool Planner for ContractLens.
 
 Uses the configured LLM with:
 - Tool definitions generated from the executor's own tool table (src/agent/tools.py PLANNER_TOOLS).

@@ -11,6 +11,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 import os
+import re
 import json
 import logging
 
@@ -41,7 +42,7 @@ from src.risk.detector import RiskDetector, RiskSeverity, ContractRiskReport
 from src.agent.agent import ContractAgent
 from src.agent.models import AgentResponse
 from src.models.canonical import CanonicalDocument
-from src.api.auth import require_role, check_production_auth, auth_is_configured, SecurityHeadersMiddleware, Principal, authenticate
+from src.api.auth import check_query_quota, require_role, check_production_auth, auth_is_configured, SecurityHeadersMiddleware, Principal, authenticate
 from fastapi.security import HTTPAuthorizationCredentials
 from src.api.observability import metrics, RequestContextMiddleware, configure_logging
 
@@ -82,12 +83,13 @@ class CorpusState:
     agent: Optional[ContractAgent] = None
     is_loaded: bool = False
     
-    # 10/10 Enterprise Precomputed Serialized Caches
+    # Pre-serialised JSON for the read-only endpoints (rebuilt when the corpus changes)
     precomputed_portfolio_bytes: Optional[bytes] = None
     precomputed_portfolio_day: Optional[str] = None
     precomputed_risks_bytes: Optional[bytes] = None
     precomputed_summaries_bytes: Optional[bytes] = None
     query_cache: Dict[str, Dict[str, Any]] = {}
+    answer_mark: Optional[str] = None  # fingerprint saved answers must match (src/api/answer_cache.py)
     sources: Dict[str, StoredDocument] = {}
     store_version: Optional[int] = None
     startup_seconds: Optional[float] = None
@@ -219,10 +221,33 @@ async def _corpus_change():
         _sync_lock.release()
 
 
+_NO_CORPUS_NEEDED = ("/healthz", "/api/health", "/api/session", "/metrics", "/api/ops/summary", "/docs", "/redoc", "/openapi.json")
+
+
 async def _corpus_dependency(request: Request) -> None:
-    if request.url.path == "/healthz" or not get_store().shared:
+    """Make sure the corpus is loaded before a data endpoint answers.
+
+    Without this, a request served while the corpus is still loading (or after a load
+    failed) would get an empty contract list with status 200, which a client cannot
+    tell apart from "no contracts". It gets 503 with Retry-After instead."""
+    path = request.url.path
+    if path == "/healthz":
         return
-    await asyncio.to_thread(sync_corpus_with_store)
+    if get_store().shared:
+        await asyncio.to_thread(sync_corpus_with_store)
+    if path in _NO_CORPUS_NEEDED or path.startswith("/docs"):
+        return
+    if not state.is_loaded:
+        # Authentication answers first: a caller without access learns nothing more.
+        auth = request.headers.get("Authorization", "")
+        bearer = (HTTPAuthorizationCredentials(scheme="Bearer", credentials=auth[7:].strip())
+                  if auth.lower().startswith("bearer ") else None)
+        authenticate(request, request.headers.get("X-API-Key"), bearer)
+        if state.load_error and not state.loading:
+            detail = "The contracts could not be loaded. Please retry shortly."
+        else:
+            detail = "The contracts are still loading. Please retry in a few seconds."
+        raise HTTPException(status_code=503, detail=detail, headers={"Retry-After": "5"})
 
 
 app = FastAPI(
@@ -257,27 +282,46 @@ app.add_middleware(RequestContextMiddleware)
 _rebuild_lock = threading.RLock()
 _warm_lock = threading.Lock()
 _warm_generation = 0
+_warm_failure: Optional[str] = None  # status text while the embeddings service is down
 # CONTRACTLENS_EMBED_INLINE=1 makes index builds wait for embeddings (offline tools, tests).
 _embed_inline = os.environ.get("CONTRACTLENS_EMBED_INLINE", "").strip().lower() in ("1", "true", "yes")
 
 
-def _warm_embeddings_in_background(chunks: List[Any], missing: int) -> None:
-    """Embed `chunks` off the request path, then rebuild indices to use the vectors."""
-    global _warm_generation
+def _warm_embeddings_in_background(chunks: List[Any], missing: int, attempt: int = 1, kind: Optional[str] = None) -> None:
+    """Embed `chunks` off the request path, then rebuild indices to use the vectors.
+    If the embeddings service is down, try again later (up to 6 times, 10 min apart)."""
+    global _warm_generation, _warm_failure
     with _warm_lock:
         _warm_generation += 1
         generation = _warm_generation
+        _warm_failure = None
 
     def work() -> None:
-        global _embed_inline
+        global _embed_inline, _warm_failure
         t0 = time.perf_counter()
         try:
-            from src.retrieval.neural_dense import NvidiaEmbeddingRetriever
-            logger.info("Embedding %d chunks in the background; serving with LSA meanwhile.", missing)
-            NvidiaEmbeddingRetriever().index(chunks)  # fills the on-disk cache
+            from src.retrieval.local_dense import make_neural_retriever
+            logger.info("Embedding %d chunks in the background (%s); serving with LSA meanwhile.", missing, kind or "auto")
+            make_neural_retriever(kind).index(chunks)  # fills the on-disk cache
         except Exception as exc:
             logger.warning("Background embedding failed (%s); staying on LSA dense retrieval.", exc)
             metrics.record_event("embedding_warm_failure")
+            if generation == _warm_generation:
+                retry_s = env_float("CONTRACTLENS_EMBED_RETRY_SECONDS", 600.0)
+                if attempt < 6 and retry_s > 0:
+                    _warm_failure = f"lsa (neural embeddings unavailable; retrying in {int(retry_s // 60)} min)"
+                    state.dense_backend = _warm_failure
+
+                    def retry() -> None:
+                        if generation == _warm_generation:
+                            _warm_embeddings_in_background(chunks, missing, attempt + 1, kind=kind)
+
+                    timer = threading.Timer(retry_s, retry)
+                    timer.daemon = True
+                    timer.start()
+                else:
+                    _warm_failure = "lsa (neural embeddings unavailable)"
+                    state.dense_backend = _warm_failure
             return
         if generation != _warm_generation:
             return  # the corpus changed meanwhile; a newer warm-up owns the switch
@@ -316,10 +360,11 @@ def _rebuild_corpus_indices() -> None:
     bm25 = BM25Retriever(all_chunks)
     dense = None
     warming = False
-    if env("NVIDIA_API_KEY") and env("CONTRACTLENS_DENSE", "nvidia").lower() == "nvidia":
+    from src.retrieval.local_dense import make_neural_retriever, neural_backend
+    kind = neural_backend()
+    if kind:
         try:
-            from src.retrieval.neural_dense import NvidiaEmbeddingRetriever
-            dense = NvidiaEmbeddingRetriever()
+            dense = make_neural_retriever(kind)
             missing = dense.missing_count(all_chunks)
             shared = get_store().shared
             inline_max = env_int("CONTRACTLENS_INLINE_EMBED_MAX", 600)
@@ -334,19 +379,23 @@ def _rebuild_corpus_indices() -> None:
                 # Embedding through the API takes minutes for a fresh corpus. Serve now
                 # with BM25 + LSA and switch to neural embeddings when they are ready,
                 # instead of failing health checks while the service waits.
-                _warm_embeddings_in_background(all_chunks, missing)
+                _warm_embeddings_in_background(all_chunks, missing, kind=kind)
                 dense, warming = None, True
             if dense is not None and not warming:
                 dense.index(all_chunks)
-                state.dense_backend = f"nvidia:{dense.model}"
+                state.dense_backend = f"{kind}:{dense.model}"
         except Exception as exc:
             logger.warning("Neural embeddings unavailable (%s); using LSA dense retrieval.", exc)
             dense = None
     if dense is None:
         dense = LSADenseRetriever(n_components=min(30, max(2, len(all_chunks))), random_state=42)
         dense.index(all_chunks)
-        state.dense_backend = "lsa (neural embeddings warming up)" if warming else "lsa"
-    hybrid = HybridRRFRetriever(lexical_retriever=bm25, dense_retriever=dense, rrf_k=60)
+        # The warm-up can fail before this rebuild finishes: keep its status then.
+        state.dense_backend = (_warm_failure or "lsa (neural embeddings warming up)") if warming else "lsa"
+    # LSA counts less than keyword search: 0.3 and 0.5 tie on CUAD training contracts and
+    # 0.3 is better on the bundled ones (scripts/tune_fusion.py). Neural embeddings keep equal weight.
+    dense_weight = env_float("CONTRACTLENS_LSA_WEIGHT", 0.3) if state.dense_backend.startswith("lsa") else 1.0
+    hybrid = HybridRRFRetriever(lexical_retriever=bm25, dense_retriever=dense, rrf_k=60, dense_weight=dense_weight)
     resolver = EvidenceResolver(list(documents.values()))
 
     obs_by_doc: Dict[str, List[Any]] = {}
@@ -386,7 +435,7 @@ def _rebuild_corpus_indices() -> None:
         planner=planner,
     )
 
-    # Precompute 10/10 Enterprise Caches for instant <0.5ms responses
+    # Pre-serialise the read-only endpoints' JSON once per corpus version
     logger.info("Precomputing portfolio overview and risk analysis caches...")
     docs = list(documents.values())
     overview = PortfolioAggregator.aggregate(
@@ -436,6 +485,24 @@ def _rebuild_corpus_indices() -> None:
     state.precomputed_summaries_bytes = _json_bytes(summaries)
     state.query_cache.clear()
     state.corpus_version += 1
+    _restore_answers(documents.values())
+
+
+def _restore_answers(documents) -> None:
+    """Bring back the answers saved before a restart, if nothing that shapes them changed.
+    Only for the single-machine store: hosted instances share no local disk."""
+    from src.api import answer_cache
+    state.answer_mark = None
+    if not answer_cache.enabled() or get_store().shared:
+        return
+    try:
+        state.answer_mark = answer_cache.fingerprint(documents)
+        saved = answer_cache.load(state.answer_mark)
+        state.query_cache.update({f"v{state.corpus_version}::{k}": v for k, v in saved.items()})
+        if saved:
+            logger.info("Restored %d saved answers.", len(saved))
+    except Exception as exc:
+        logger.warning("Saved answers not used: %s", exc)
 
 
 def load_corpus_state(data_raw_dir: Optional[str] = None, max_docs: Optional[int] = None) -> None:
@@ -501,6 +568,9 @@ class QueryRequest(BaseModel):
     document_id: Optional[str] = None
     document_ids: Optional[List[str]] = None
     conversation_id: Optional[str] = None
+    # The user's previous question, so a follow-up such as "make that a table" or
+    # "now as a memo" is answered about the same contract text.
+    previous_query: Optional[str] = None
 
 
 class ContractSummary(BaseModel):
@@ -527,7 +597,28 @@ def _llm_status() -> Dict[str, Any]:
     info: Dict[str, Any] = {"mode": "live", "provider": getattr(prov, "name", type(prov).__name__)}
     if hasattr(prov, "check_model"):
         info["model_check"] = prov.check_model()
+    from src.rag import resilience
+    info["circuit"] = {"chat": resilience.chat_breaker.snapshot(),
+                       "embeddings": resilience.embedding_breaker.snapshot()}
+    if getattr(prov, "backup", None) is not None:
+        info["backup_provider"] = prov.backup.name
+        info["circuit"]["backup_chat"] = resilience.backup_chat_breaker.snapshot()
     return info
+
+
+@app.get("/api/session")
+def get_session(request: Request) -> Dict[str, Any]:
+    """Who the caller is, so the UI shows only the actions it may use. A missing or
+    wrong key where one is required gives role null (the UI then asks for a key)."""
+    auth = request.headers.get("Authorization", "")
+    bearer = (HTTPAuthorizationCredentials(scheme="Bearer", credentials=auth[7:].strip())
+              if auth.lower().startswith("bearer ") else None)
+    try:
+        principal = authenticate(request, request.headers.get("X-API-Key"), bearer)
+    except HTTPException:
+        return {"role": None, "authenticated": False, "keys_required": True}
+    return {"role": principal.role, "authenticated": principal.authenticated,
+            "keys_required": auth_is_configured()}
 
 
 @app.get("/healthz", include_in_schema=False)
@@ -567,6 +658,8 @@ def get_health(request: Request) -> Response:
     if llm.get("mode") == "live" and model_ok is False:
         problems.append(f"LLM model unavailable: {(llm.get('model_check') or {}).get('reason')}")
     warnings = [state.auth_warning] if state.auth_warning else []
+    if (llm.get("circuit") or {}).get("chat", {}).get("state") == "open":
+        warnings.append("LLM endpoint is failing; answers are extractive until it recovers.")
     check = llm.get("model_check") or {}
     if check.get("failover"):
         warnings.append(
@@ -996,17 +1089,128 @@ def _record_query(req: "QueryRequest", response: AgentResponse, latency_ms: floa
     })
 
 
-async def _run_query(req: "QueryRequest", step_callback=None) -> AgentResponse:
-    async with state.lock:
-        catalog = state.build_catalog_snapshot()
-    return await asyncio.to_thread(
-        state.agent.process_query,
-        query=req.query,
-        catalog=catalog,
-        document_id=req.document_id,
-        document_ids=req.document_ids,
-        step_callback=step_callback,
-    )
+def _process_within_budget(cancel_event: Optional[threading.Event] = None, lease: Optional[int] = None,
+                           started: Optional[threading.Event] = None, **kwargs) -> AgentResponse:
+    """Run the agent with a total time budget for all its model calls.
+
+    Every NVIDIA call made while answering shortens its timeout to the time left and
+    skips retries that cannot finish (src/rag/resilience.py), so a slow or failing
+    endpoint ends in an extractive answer instead of a request killed by the host.
+    Once `cancel_event` is set (the visitor stopped or left), no further model call
+    is sent and the run ends quickly.
+    """
+    from src.rag import resilience
+    if started is not None:
+        started.set()
+    try:
+        with resilience.deadline(env_float("CONTRACTLENS_QUERY_BUDGET_SECONDS", 110.0)), \
+                resilience.cancellable(cancel_event):
+            return state.agent.process_query(**kwargs)
+    finally:
+        _release_query_slot(lease)
+
+
+# Questions run in worker threads. A cap keeps a burst of questions from taking every
+# thread (which would stall health checks and page loads) and from piling up model calls.
+# Slots are leases that expire after the time budget, so a slot whose owner never
+# started (for example a stream the client dropped before it began) is not lost.
+_query_slots_lock = threading.Lock()
+_query_leases: Dict[int, float] = {}
+_lease_ids = iter(range(1, 1 << 62))
+
+
+def _take_query_slot() -> int:
+    limit = env_int("CONTRACTLENS_MAX_CONCURRENT_QUERIES", 4)
+    ttl = env_float("CONTRACTLENS_QUERY_BUDGET_SECONDS", 110.0) + 30.0
+    now = time.monotonic()
+    with _query_slots_lock:
+        for lease, expires in list(_query_leases.items()):
+            if expires < now:
+                del _query_leases[lease]
+        if len(_query_leases) >= limit:
+            metrics.inc("contractlens_query_busy_rejections_total")
+            raise HTTPException(status_code=503, detail="The assistant is busy with other questions. Please retry in a few seconds.",
+                                headers={"Retry-After": "5"})
+        lease = next(_lease_ids)
+        _query_leases[lease] = now + ttl
+    return lease
+
+
+def _release_query_slot(lease: Optional[int]) -> None:
+    if lease is None:
+        return
+    with _query_slots_lock:
+        _query_leases.pop(lease, None)
+
+
+async def _run_query(req: "QueryRequest", step_callback=None,
+                     cancel_event: Optional[threading.Event] = None, lease: Optional[int] = None) -> AgentResponse:
+    """Run one question. The caller must have taken a slot (_take_query_slot); the
+    worker thread gives it back when it finishes, even if the caller went away."""
+    try:
+        async with state.lock:
+            catalog = state.build_catalog_snapshot()
+    except BaseException:
+        _release_query_slot(lease)
+        raise
+    started = threading.Event()
+    try:
+        return await asyncio.to_thread(
+            _process_within_budget,
+            cancel_event=cancel_event,
+            lease=lease,
+            started=started,
+            query=req.query,
+            catalog=catalog,
+            document_id=req.document_id,
+            document_ids=req.document_ids,
+            step_callback=step_callback,
+        )
+    except BaseException:
+        if not started.is_set():  # cancelled before the worker ran: it cannot release
+            _release_query_slot(lease)
+        raise
+
+
+_FOLLOWUP_REF = re.compile(r"\b(this|that|it|these|those|above|previous|last|same|the\s+answer)\b", re.I)
+_FOLLOWUP_ONLY = re.compile(r"^\s*(?:now\s+|please\s+|can\s+you\s+)?(?:make\s+it|shorter|longer|simpler|in\s+more\s+detail|more\s+detail|"
+                            r"rewrite|rephrase|expand|elaborate|shorten|simplify|again|reformat|format\s+it|turn\s+it)\b", re.I)
+
+
+def _resolve_followup(req: "QueryRequest") -> None:
+    """Rewrite a format-only follow-up as "<previous question> (<follow-up>)", so the
+    agent finds the same contract text and the answer uses the requested form. Costs
+    no extra model call."""
+    prev = (req.previous_query or "").strip()
+    if not prev or prev == req.query.strip():
+        return
+    from src.rag.formats import format_instruction
+    q = req.query.strip()
+    words = len(q.split())
+    is_format = format_instruction(q) is not None
+    if _FOLLOWUP_ONLY.search(q) or (is_format and (_FOLLOWUP_REF.search(q) or words <= 6)):
+        req.query = f"{prev[:1200]} ({q})"[:2000]
+
+
+def _validate_query(req: "QueryRequest") -> None:
+    if not state.agent:
+        raise HTTPException(status_code=503, detail="Agent service is not initialized.")
+    if not req.query or not req.query.strip() or len(req.query) > 2000:
+        raise HTTPException(status_code=400, detail="Query must be 1-2000 characters.")
+
+
+def _cache_answer(cache_key: str, response: AgentResponse, dumped: Dict[str, Any]) -> None:
+    # Do not cache degraded answers: the next request should retry the LLM.
+    md = response.metadata or {}
+    if md.get("answer_mode") != "fallback" and not md.get("answer_withheld"):
+        if len(state.query_cache) >= 256:
+            state.query_cache.pop(next(iter(state.query_cache)))
+        state.query_cache[cache_key] = dumped
+        if state.answer_mark:
+            from src.api import answer_cache
+            prefix = f"v{state.corpus_version}::"
+            answer_cache.save(state.answer_mark, {k[len(prefix):]: v for k, v in list(state.query_cache.items())
+                                                  if k.startswith(prefix)})
 
 
 @app.post("/api/query")
@@ -1015,44 +1219,74 @@ async def process_agent_query(
     principal: Principal = Depends(require_role("viewer")),
 ) -> Dict[str, Any]:
     """Answer a question with the grounded agent (cached per corpus version and scope)."""
-    if not state.agent:
-        raise HTTPException(status_code=503, detail="Agent service is not initialized.")
-    if not req.query or not req.query.strip() or len(req.query) > 2000:
-        raise HTTPException(status_code=400, detail="Query must be 1-2000 characters.")
-
+    _validate_query(req)
+    _resolve_followup(req)
     cache_key = _query_cache_key(req)
     cached = state.query_cache.get(cache_key)
     if cached is not None:
         metrics.inc("contractlens_query_cache_hits_total")
         return cached
 
+    lease = _take_query_slot()  # "busy" first, so a 503 costs no quota
+    try:
+        check_query_quota(principal)
+    except HTTPException:
+        _release_query_slot(lease)
+        raise
     t0 = time.perf_counter()
-    response = await _run_query(req)
+    response = await _run_query(req, lease=lease)
     latency_ms = (time.perf_counter() - t0) * 1000.0
     response.metadata["latency_ms"] = round(latency_ms, 1)
     _record_query(req, response, latency_ms, principal, cached=False)
     dumped = response.model_dump()
-
-    # Do not cache degraded answers: the next request should retry the LLM.
-    if (response.metadata or {}).get("answer_mode") != "fallback":
-        if len(state.query_cache) >= 256:
-            state.query_cache.pop(next(iter(state.query_cache)))
-        state.query_cache[cache_key] = dumped
+    _cache_answer(cache_key, response, dumped)
     return dumped
+
+
+def _status_event(md: Dict[str, Any]) -> Dict[str, str]:
+    if md.get("verified"):
+        return {"step": "verified", "message": "Claims checked against the cited clauses"}
+    if md.get("answer_withheld"):
+        return {"step": "unverified", "message": "Answer could not be verified and was withheld"}
+    return {"step": "unverified", "message": "Answer not fully checked against the cited clauses"}
+
+
+def _sse(event: str, data: Any) -> str:
+    return f"event: {event}\ndata: {json.dumps(data, default=str)}\n\n"
 
 
 @app.post("/api/query/stream")
 async def stream_agent_query(req: QueryRequest, principal: Principal = Depends(require_role("viewer"))):
-    """Server-Sent Events: tool steps as they happen, then the final verified answer."""
+    """Server-Sent Events: tool steps as they happen, then the final checked answer.
+
+    The answer itself is sent once, after it has been checked (an unchecked draft is
+    never shown), as one `token` event followed by `complete`."""
     from fastapi.responses import StreamingResponse
 
-    if not state.agent:
-        raise HTTPException(status_code=503, detail="Agent service is not initialized.")
-    if not req.query or not req.query.strip() or len(req.query) > 2000:
-        raise HTTPException(status_code=400, detail="Query must be 1-2000 characters.")
+    _validate_query(req)
+    _resolve_followup(req)
+    cache_key = _query_cache_key(req)
+    cached = state.query_cache.get(cache_key)
+    if cached is not None:
+        metrics.inc("contractlens_query_cache_hits_total")
 
+        async def replay():
+            yield _sse("status", _status_event(cached.get("metadata") or {}))
+            yield _sse("token", {"token": cached.get("answer", "")})
+            yield _sse("complete", {**cached, "cached": True})
+
+        return StreamingResponse(replay(), media_type="text/event-stream",
+                                 headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+    lease = _take_query_slot()  # before the response starts, so "busy" is a real 503
+    try:
+        check_query_quota(principal)
+    except HTTPException:
+        _release_query_slot(lease)
+        raise
     loop = asyncio.get_running_loop()
     queue: "asyncio.Queue[Any]" = asyncio.Queue()
+    cancel_event = threading.Event()
 
     def capture_step(tool_name: str, action_label: str) -> None:
         loop.call_soon_threadsafe(queue.put_nowait, ("trace", {"tool_name": tool_name, "label": action_label}))
@@ -1060,7 +1294,7 @@ async def stream_agent_query(req: QueryRequest, principal: Principal = Depends(r
     async def runner() -> None:
         t0 = time.perf_counter()
         try:
-            resp = await _run_query(req, step_callback=capture_step)
+            resp = await _run_query(req, step_callback=capture_step, cancel_event=cancel_event, lease=lease)
             latency_ms = (time.perf_counter() - t0) * 1000.0
             resp.metadata["latency_ms"] = round(latency_ms, 1)
             _record_query(req, resp, latency_ms, principal, cached=False)
@@ -1073,38 +1307,30 @@ async def stream_agent_query(req: QueryRequest, principal: Principal = Depends(r
         task = asyncio.create_task(runner())
         try:
             yield ": ping\n\n"
-            yield f"event: status\ndata: {json.dumps({'step': 'planning', 'message': 'Planning tool calls'})}\n\n"
+            yield _sse("status", {"step": "reading", "message": "Reading your question"})
             while True:
                 kind, payload = await queue.get()
                 if kind == "trace":
-                    yield f"event: trace\ndata: {json.dumps(payload)}\n\n"
+                    yield _sse("trace", payload)
                 elif kind == "complete":
                     md = payload.metadata or {}
-                    if md.get("verified"):
-                        status_evt = {"step": "verified", "message": "Claims verified against cited clauses"}
-                    elif md.get("answer_withheld"):
-                        status_evt = {"step": "unverified", "message": "Answer could not be verified and was withheld"}
-                    else:
-                        status_evt = {"step": "unverified", "message": "Answer not verified against cited clauses"}
-                    yield f"event: status\ndata: {json.dumps(status_evt)}\n\n"
-                    for word in payload.answer.split(" "):
-                        yield f"event: token\ndata: {json.dumps({'token': word + ' '})}\n\n"
+                    yield _sse("status", _status_event(md))
+                    yield _sse("token", {"token": payload.answer})
                     body = payload.model_dump()
-                    body["provider_telemetry"] = {
-                        "answer_mode": (payload.metadata or {}).get("answer_mode"),
-                        "provider": (payload.metadata or {}).get("provider"),
-                    }
-                    yield f"event: complete\ndata: {json.dumps(body, default=str)}\n\n"
+                    _cache_answer(cache_key, payload, body)
+                    body["provider_telemetry"] = {"answer_mode": md.get("answer_mode"), "provider": md.get("provider")}
+                    yield _sse("complete", body)
                     break
                 else:
-                    yield f"event: error\ndata: {json.dumps({'message': 'The query failed; see server logs with this request id.'})}\n\n"
+                    yield _sse("error", {"message": "The query failed; see server logs with this request id."})
                     break
         except asyncio.CancelledError:
+            cancel_event.set()  # the worker thread stops sending model calls
             task.cancel()
             raise
 
     return StreamingResponse(
         event_generator(),
         media_type="text/event-stream",
-        headers={"Cache-Control": "no-cache", "Connection": "keep-alive", "X-Accel-Buffering": "no"},
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )

@@ -1,4 +1,4 @@
-"""Knowledge Graph Builder for ContractLens (Phase 17).
+"""Knowledge Graph Builder for ContractLens.
 
 Transforms existing structured extractions (CanonicalDocument, ContractIntelligence,
 ContractObligation, LifecycleEvent) into a connected, provenance-aware KnowledgeGraph.
@@ -234,7 +234,11 @@ class KnowledgeGraphBuilder:
                 fact_counter += 1
 
             if intel.renewal_language.is_found and intel.renewal_language.raw_value:
-                has_auto_renewal = bool(re.search(r'\b(automatic|renew|successive)\b', intel.renewal_language.raw_value.lower())) and not bool(re.search(r'\b(no|without)\s+automatic\b', intel.renewal_language.raw_value.lower()))
+                ren_low = intel.renewal_language.raw_value.lower()
+                # raw_value is the renewal sentence; "renews"/"renewed"/"renewal" count too
+                # (the old pattern matched only the bare word "renew").
+                has_auto_renewal = (intel.renewal_language.normalized_value or "").startswith("Automatic") and bool(re.search(r'\b(automatic\w*|renew\w*|successive|consecutive)\b', ren_low)) \
+                    and not re.search(r'\b(no|not|without)\s+(be\s+)?(automatic\w*|renew\w*)', ren_low)
                 graph.add_fact(GraphFact(
                     fact_id=f"fact_{fact_counter:04d}",
                     subject_id=contract_node_id,
@@ -247,7 +251,8 @@ class KnowledgeGraphBuilder:
                 fact_counter += 1
 
             # 6. Termination Notice Period
-            if intel.termination_notice and intel.termination_notice.is_found and intel.termination_notice.normalized_value:
+            if intel.termination_notice and intel.termination_notice.is_found and intel.termination_notice.normalized_value \
+                    and intel.termination_notice.normalized_value.notice_days:  # a period in days is stated
                 tn: TerminationNotice = intel.termination_notice.normalized_value
                 graph.add_fact(GraphFact(
                     fact_id=f"fact_{fact_counter:04d}",

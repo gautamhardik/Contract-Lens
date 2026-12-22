@@ -109,4 +109,9 @@ class CorpusStore(ABC):
 
     def rate_limit_hit(self, client_id: str, limit_per_minute: int) -> Optional[bool]:
         """Shared rate limiting: True/False, or None when the store does not do it."""
+        return self.counter_hit(client_id, 60, limit_per_minute)
+
+    def counter_hit(self, key: str, window_seconds: int, limit: int) -> Optional[bool]:
+        """Count one hit on `key` in the current fixed window; True while within `limit`.
+        None when the store does not keep shared counters (the caller counts in memory)."""
         return None

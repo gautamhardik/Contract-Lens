@@ -2,7 +2,7 @@
 
 **Evaluation Target**: Empirical comparison of PDF parsers on real-world SEC contract corpus (`Data/raw/`).  
 **Candidate Parsers**: `PyMuPDF` (v1.28.0) vs. `pdfplumber` (v0.11.10).  
-**Experiment Artifacts**: [`experiments/extraction/benchmark_results.json`](file:///c:/Users/hiten/Downloads/ContractLens/experiments/extraction/benchmark_results.json).  
+**Experiment Artifacts**: [`experiments/extraction/benchmark_results.json`](benchmark_results.json).  
 **Date**: 2026-09-19.
 
 ---
@@ -93,4 +93,4 @@ This guarantees:
 ## 5. Decision Recorded
 - **Selected Parser**: `PyMuPDF` (`fitz`).
 - **Rationale**: High throughput (C-based MuPDF engine), native bounding boxes, cleaner table filtering without false positives, and minimal dependency footprint.
-- **Architecture Log**: Documented in [`docs/agent-context/DECISIONS.md`](file:///c:/Users/hiten/Downloads/ContractLens/docs/agent-context/DECISIONS.md).
+- **Architecture Log**: Documented in [`docs/internal/agent-context/DECISIONS.md`](../../docs/internal/agent-context/DECISIONS.md).

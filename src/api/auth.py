@@ -11,6 +11,11 @@ Configuration (environment):
 - CONTRACTLENS_ENV        "production" without API keys runs read-only: nobody can
                           upload, delete or clear, and /api/health reports a warning.
 - CONTRACTLENS_RATE_LIMIT requests per minute per client (default 120).
+- Questions cost model calls, so they have their own, lower limits (admins exempt;
+  answers served from the cache do not count):
+  CONTRACTLENS_QUERY_RATE_LIMIT          per client per minute (default 6)
+  CONTRACTLENS_QUERY_DAILY_LIMIT         per client per day (default 100)
+  CONTRACTLENS_QUERY_GLOBAL_DAILY_LIMIT  all clients together per day (default 1500)
 
 Viewers can read and query; admins can also upload, delete and clear contracts.
 """
@@ -116,6 +121,66 @@ class RateLimiter:
 
 
 rate_limiter = RateLimiter(requests_per_minute=env_int("CONTRACTLENS_RATE_LIMIT", 120))
+
+
+class WindowCounter:
+    """In-process fixed-window counters (used when the store keeps no shared ones)."""
+
+    def __init__(self):
+        self._counts: Dict[tuple, int] = {}
+        self._lock = threading.Lock()
+
+    def hit(self, key: str, window_seconds: int, limit: int) -> bool:
+        bucket = int(time.time() // window_seconds)
+        with self._lock:
+            k = (key, window_seconds, bucket)
+            self._counts[k] = self._counts.get(k, 0) + 1
+            if len(self._counts) > 20_000:  # drop expired windows
+                for old in [x for x in self._counts if x[2] != int(time.time() // x[1])]:
+                    del self._counts[old]
+            return self._counts[k] <= limit
+
+
+_window_counter = WindowCounter()
+
+
+def _counter_allowed(key: str, window_seconds: int, limit: int) -> bool:
+    try:
+        from src.storage import get_store
+        store = get_store()
+        if store.shared:
+            allowed = store.counter_hit(key, window_seconds, limit)
+            if allowed is not None:
+                return allowed
+    except Exception as exc:
+        logging.getLogger("contractlens.auth").warning("Shared counter unavailable: %s", exc)
+    return _window_counter.hit(key, window_seconds, limit)
+
+
+def check_query_quota(principal: "Principal") -> None:
+    """Raise 429 when this client, or the whole site, has asked too many questions.
+
+    Each question costs several calls to the free model API, whose own limit is shared
+    by every visitor: without this, one script could use it up for everyone."""
+    if principal.role == "admin":
+        return
+    checks = (
+        (f"q:{principal.client_id}", 60, env_int("CONTRACTLENS_QUERY_RATE_LIMIT", 6),
+         "Too many questions in a minute. Please wait a moment.", 60),
+        (f"qd:{principal.client_id}", 86400, env_int("CONTRACTLENS_QUERY_DAILY_LIMIT", 100),
+         "Daily question limit reached for this visitor. Please come back tomorrow.", 3600),
+        ("qg:all", 86400, env_int("CONTRACTLENS_QUERY_GLOBAL_DAILY_LIMIT", 1500),
+         "This demo has reached its daily question budget. Please come back tomorrow.", 3600),
+    )
+    for key, window, limit, message, retry_after in checks:
+        if not _counter_allowed(key, window, limit):
+            try:
+                from src.api.observability import metrics
+                metrics.inc("contractlens_query_quota_rejections_total", window=str(window))
+            except Exception:
+                pass
+            raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=message,
+                                headers={"Retry-After": str(retry_after)})
 
 
 def _rate_allowed(client_id: str) -> bool:

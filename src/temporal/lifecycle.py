@@ -1,4 +1,4 @@
-"""Contract Lifecycle Event Engine for ContractLens (Phase 9).
+"""Contract Lifecycle Event Engine for ContractLens.
 
 Extracts and registers deterministic lifecycle milestones (effective dates, expirations,
 renewals, notice cutoffs, payment deadlines) with mandatory provenance pointers.
@@ -78,8 +78,9 @@ class LifecycleEventEngine:
                 event_id=f"evt_{doc.document_id}_{event_counter:03d}",
                 event_type=LifecycleEventType.NOTICE_DEADLINE,
                 title="Termination Notice Deadline Window",
-                description=f"Requires {tn.notice_days} days advance written notice for termination for {tn.termination_type.lower()}.",
-                date_or_trigger=f"{tn.notice_days} days prior notice",
+                description=(f"Requires {tn.notice_days} days advance written notice for termination for {tn.termination_type.lower()}."
+                             if tn.notice_days else f"Termination without cause is possible: {tn.raw_text[:200]}"),
+                date_or_trigger=(f"{tn.notice_days} days prior notice" if tn.notice_days else "Notice as stated in the clause"),
                 is_fixed_date=False,
                 evidence=ev,
                 metadata={"notice_days": tn.notice_days, "termination_type": tn.termination_type}

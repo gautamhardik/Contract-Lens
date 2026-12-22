@@ -1,4 +1,4 @@
-"""Deterministic Agent Tool Layer for ContractLens (Phase 18).
+"""Deterministic Agent Tool Layer for ContractLens.
 
 Implements the typed AgentTool protocol, core tools, and ToolRegistry:
 1. search_contract_evidence: Hybrid RRF + EvidenceResolver -> Verified EvidenceBundle
@@ -10,6 +10,7 @@ Implements the typed AgentTool protocol, core tools, and ToolRegistry:
 7. build_grounded_answer: Grounded RAG + ClaimVerifier -> VerifiedAnswer + Citations
 """
 
+import re
 import time
 from abc import ABC, abstractmethod
 from typing import Dict, Any, List, Optional, Type, Set
@@ -54,7 +55,7 @@ class SearchEvidenceArgs(BaseModel):
 # The query types QueryContractGraphTool handles (also what the LLM planner may propose).
 GRAPH_QUERY_TYPES = (
     "contracts_for_party", "parties_for_contract", "contracts_with_payment_term",
-    "contracts_with_renewal", "contracts_with_termination_notice", "amendments_for_contract",
+    "contracts_with_renewal", "contracts_with_termination_notice", "contracts_with_governing_law", "amendments_for_contract",
     "obligations_for_party", "get_contract",
 )
 
@@ -85,7 +86,8 @@ class GetAmendmentsArgs(BaseModel):
 
 
 class CompareDocumentsArgs(BaseModel):
-    pass  # No args needed; tool operates over full intel_map in context
+    document_ids: List[str] = Field(default_factory=list)  # empty: every loaded contract
+    question: str = ""  # decides which columns are shown
 
 
 class BuildGroundedAnswerArgs(BaseModel):
@@ -160,7 +162,13 @@ class SearchContractEvidenceTool(AgentTool):
 
         try:
             # Check if retriever accepts retrieval_query from understanding context
-            retrieval_kwargs = {"query": args.query, "top_k": args.top_k, "filter_doc_ids": args.filter_doc_ids}
+            # Search with the question only: format words ("draft a memo", "as a table")
+            # pull up passages that merely contain them.
+            from src.rag.formats import search_query
+            from src.rag.formats import topic_terms
+            text = search_query(args.query)
+            text = f"{text} {topic_terms(args.query, text)}".strip()
+            retrieval_kwargs = {"query": text, "top_k": args.top_k, "filter_doc_ids": args.filter_doc_ids}
             if hasattr(self.retriever, "retrieve") and hasattr(context, "metadata"):
                 und = context.metadata.get("understanding") if isinstance(context.metadata, dict) else None
                 if und is not None and hasattr(self.retriever, "enable_adaptive_weights"):
@@ -244,6 +252,8 @@ class QueryContractGraphTool(AgentTool):
             elif qt == "contracts_with_termination_notice":
                 days = int(p) if p.isdigit() else None
                 items = self.query_engine.get_contracts_with_termination_notice(days)
+            elif qt == "contracts_with_governing_law":
+                items = self.query_engine.get_contracts_with_governing_law(p or None)
             elif qt == "amendments_for_contract":
                 items = self.query_engine.get_amendments_for_contract(p)
             elif qt == "obligations_for_party":
@@ -344,6 +354,9 @@ class GetContractDetailsTool(AgentTool):
             ev_refs.append(intel.payment_terms.evidence)
         if intel.termination_notice and intel.termination_notice.evidence:
             ev_refs.append(intel.termination_notice.evidence)
+        for extra in (intel.renewal_language, intel.expiration_date):  # "does it renew?", "when does it end?"
+            if extra.is_found and extra.evidence:
+                ev_refs.append(extra.evidence)
 
         data = {
             "document_id": intel.document_id,
@@ -633,7 +646,7 @@ class CompareAmendmentsArgs(BaseModel):
 
 
 class CompareContractAmendmentsTool(AgentTool):
-    """Tool executing Phase 21 structured parent <-> amendment comparison."""
+    """Tool executing structured parent <-> amendment comparison."""
 
     def __init__(self, engine: Any):
         self.engine = engine
@@ -722,6 +735,15 @@ class CompareContractAmendmentsTool(AgentTool):
 
 
 
+def _block_text(context: Any, ref: EvidenceReference) -> str:
+    """The clause a reference points to, for the source panel ("" when not loaded)."""
+    doc = (getattr(context, "documents", None) or {}).get(ref.document_id)
+    for page in (doc.pages if doc else []):
+        if page.page_number == ref.page_number:
+            return next((b.raw_text for b in page.blocks if b.block_id == ref.block_id), "")
+    return ""
+
+
 class CompareDocumentsTool(AgentTool):
     """Tool 8: Cross-document intelligence comparison.
 
@@ -771,7 +793,8 @@ class CompareDocumentsTool(AgentTool):
         rows: List[Dict[str, str]] = []
         ev_refs: List[EvidenceReference] = []
 
-        for doc_id, intel in intel_map.items():
+        wanted = [d for d in args.document_ids if d in intel_map]
+        for doc_id, intel in ((d, intel_map[d]) for d in (wanted or intel_map)):
             # Count obligations per document
             ob_count = sum(1 for ob in obligations if ob.evidence.document_id == doc_id)
 
@@ -779,7 +802,7 @@ class CompareDocumentsTool(AgentTool):
             is_amendment = bool(intel.amendment_facts)
 
             # Resolve parties
-            parties_str = ", ".join(p.name for p in intel.parties) if intel.parties else "—"
+            parties_str = "; ".join(p.name for p in intel.parties) if intel.parties else "—"
 
             # Resolve contract type
             ctype = intel.contract_type.raw_value if intel.contract_type.is_found else "—"
@@ -788,7 +811,15 @@ class CompareDocumentsTool(AgentTool):
             gov = intel.governing_law.normalized_value if intel.governing_law.is_found else "—"
 
             # Resolve payment terms
-            pay = intel.payment_terms.raw_value if (intel.payment_terms and intel.payment_terms.is_found) else "—"
+            pt = intel.payment_terms.normalized_value if (intel.payment_terms and intel.payment_terms.is_found) else None
+            pay = f"{pt.payment_days} days" if pt and pt.payment_days else (intel.payment_terms.raw_value if pt else "—")
+            ren = str(intel.renewal_language.normalized_value or "") if intel.renewal_language.is_found else ""
+            renewal = ("—" if not ren else "Mentioned; not shown to be automatic" if "not shown" in ren
+                       else "By option or agreement" if "not automatic" in ren else "Automatic")
+            tn = intel.termination_notice.normalized_value if (intel.termination_notice and intel.termination_notice.is_found) else None
+            at_will = "—"
+            if tn and "convenien" in (tn.termination_type or "").lower():
+                at_will = f"Yes, {tn.notice_days} days' notice" if tn.notice_days else "Yes"
 
             # Resolve effective date
             eff = intel.effective_date.normalized_value if intel.effective_date.is_found else "—"
@@ -810,6 +841,8 @@ class CompareDocumentsTool(AgentTool):
                 "payment_terms": pay,
                 "effective_date": eff,
                 "expiration_date": exp,
+                "renewal": renewal,
+                "at_will": at_will,
                 "obligations": str(ob_count),
                 "amendment_modifications": str(amend_count) if amend_count else "—",
             })
@@ -819,56 +852,60 @@ class CompareDocumentsTool(AgentTool):
                                intel.effective_date, intel.expiration_date]:
                 if hasattr(field_val, "is_found") and field_val.is_found and hasattr(field_val, "evidence") and field_val.evidence:
                     ev_refs.append(field_val.evidence)
+        # Sources: the clause behind each field the table shows, one per contract and field.
+        from src.evidence.models import EvidenceCitation
 
-        # Build markdown comparison table
-        attrs = [
-            ("Filename", "filename"),
-            ("Document Nature", "nature"),
-            ("Contract Type", "contract_type"),
-            ("Parties", "parties"),
-            ("Governing Law", "governing_law"),
-            ("Payment Terms", "payment_terms"),
-            ("Effective Date", "effective_date"),
-            ("Expiration Date", "expiration_date"),
-            ("Obligations Extracted", "obligations"),
-            ("Amendment Modifications", "amendment_modifications"),
+        # One row per contract; only the columns the question is about (a contract per
+        # column does not fit on a screen once there are more than three).
+        columns = [
+            ("Governing law", "governing_law", r"\blaws?\b|jurisdiction|govern"),
+            ("Payment terms", "payment_terms", r"\bpay|\bfees?\b|\bnet\b|invoice|price"),
+            ("Effective date", "effective_date", r"effective|\bdates?\b|start|commenc"),
+            ("End date", "expiration_date", r"expir|\bend\b|\bdates?\b|\bterm\b"),
+            ("Renewal", "renewal", r"renew|extension|\bterm\b"),
+            ("Ending without cause", "at_will", r"terminat|cancel|convenience|\bexit\b"),
+            ("Parties", "parties", r"\bpart(?:y|ies)\b|\bwho\b"),
+            ("Type", "contract_type", r"\btypes?\b|\bkind"),
         ]
+        asked = [c for c in columns if re.search(c[2], args.question or "", re.I)]
+        shown = asked or [c for c in columns if c[1] in ("contract_type", "governing_law", "payment_terms", "effective_date", "renewal", "at_will")]
 
-        # Header row
-        header_cols = ["Attribute"] + [r["filename"] for r in rows]
-        header = "| " + " | ".join(header_cols) + " |"
-        separator = "| " + " | ".join(["---"] * len(header_cols)) + " |"
+        def cell(value: str) -> str:
+            return " ".join(str(value).replace("|", "/").split()) if value and value != "—" else "Not stated"
 
-        table_lines = [header, separator]
-        diff_flags = []
-        for label, key in attrs:
-            values = [r[key] for r in rows]
-            has_diff = len(set(v.lower() for v in values)) > 1
-            diff_flags.append(has_diff)
-            diff_marker = " ⬅ differs" if has_diff else ""
-            row_line = f"| **{label}**{diff_marker} | " + " | ".join(values) + " |"
-            table_lines.append(row_line)
+        table = ["| Contract | " + " | ".join(c[0] for c in shown) + " |", "|" + "---|" * (len(shown) + 1)]
+        for r in rows:
+            name = re.sub(r"\.pdf$", "", r["filename"], flags=re.I)
+            table.append(f"| {cell(name)} | " + " | ".join(cell(r[c[1]]) for c in shown) + " |")
 
-        table_md = "\n".join(table_lines)
+        differing, notes = 0, []
+        for label, key, _ in shown:
+            values = [cell(r[key]) for r in rows]
+            stated = [v for v in values if v != "Not stated"]
+            differing += len({v.lower() for v in values}) > 1
+            if key in ("governing_law", "payment_terms", "renewal", "at_will") and stated:
+                from collections import Counter
+                top = Counter(stated).most_common(3)
+                notes.append(f"- **{label}:** " + ", ".join(f"{v} ({n})" for v, n in top)
+                             + (f"; not stated in {len(values) - len(stated)}" if len(stated) < len(values) else ""))
+        diff_count = differing
+        total_attrs = len(shown)
+        answer = (f"**{len(rows)} contracts compared** on the fields extracted from them. \"Not stated\" means no such "
+                  f"clause was recognised, so check the contract before relying on it.\n\n" + "\n".join(table)
+                  + ("\n\n### At a glance\n" + "\n".join(notes) if notes else ""))
 
-        # Summary sentence
-        diff_count = sum(diff_flags)
-        total_attrs = len(attrs)
-        summary_parts = []
-        for (label, key), is_diff in zip(attrs, diff_flags):
-            if is_diff:
-                vals = " vs. ".join(f"*{r[key]}*" for r in rows)
-                summary_parts.append(f"**{label}**: {vals}")
-
-        if summary_parts:
-            summary = (
-                f"Comparing {len(rows)} contracts: **{diff_count} of {total_attrs} attributes differ**.\n\n"
-                + "\n".join(f"- {p}" for p in summary_parts)
-            )
-        else:
-            summary = f"Comparing {len(rows)} contracts: all {total_attrs} extracted attributes are identical across documents."
-
-        answer = f"{summary}\n\n{table_md}"
+        source_of = {"governing_law": "governing_law", "payment_terms": "payment_terms", "effective_date": "effective_date",
+                     "expiration_date": "expiration_date", "renewal": "renewal_language", "at_will": "termination_notice"}
+        citations, cited = [], set()
+        for r in rows:
+            for _, key, _ in shown:
+                f = getattr(intel_map[r["doc_id"]], source_of.get(key, ""), None)
+                ref = f.evidence if f is not None and f.is_found and r[key] != "—" else None
+                if ref and (ref.document_id, ref.block_id) not in cited and len(citations) < 24:
+                    cited.add((ref.document_id, ref.block_id))
+                    citations.append(EvidenceCitation(document_id=ref.document_id, filename=ref.filename, page_number=ref.page_number,
+                                                      block_id=ref.block_id, bbox=ref.bbox, is_valid=True,
+                                                      snippet=_block_text(context, ref) or str(f.raw_value or "")))
 
         # Deduplicate ev_refs
         dedup = []
@@ -885,13 +922,14 @@ class CompareDocumentsTool(AgentTool):
             status=ToolStatus.SUCCESS,
             output={"answer": answer, "rows": rows, "diff_count": diff_count},
             evidence=dedup,
+            citations=citations,
             latency_ms=(time.perf_counter() - t0) * 1000.0,
             metadata={"documents_compared": len(rows), "attributes_differing": diff_count},
         )
 
 
 class BuildGroundedAnswerTool(AgentTool):
-    """Tool executing Phase 16 Grounded RAG + Claim Verification."""
+    """Tool executing grounded answer generation + Claim Verification."""
 
     def __init__(self, generator: GroundedAnswerGenerator):
         self.generator = generator
@@ -928,10 +966,22 @@ class BuildGroundedAnswerTool(AgentTool):
 
         # 1. Synthesize candidate answer & claims
         cand = self.generator.generate(query=args.query, bundle=bundle)
-        raw_answer, claims, evidence_map = cand.answer_text, cand.claims, cand.evidence_map
+        from src.rag.verifier import without_gap_notes
+        raw_answer, claims, evidence_map = cand.answer_text, without_gap_notes(cand.claims), cand.evidence_map
 
         # 2. Independently verify claims against evidence spans
         report = ClaimVerifier.verify_all_claims(claims=claims, evidence_map=evidence_map)
+
+        # 2b. Meaning check: does each accepted claim follow from the clauses it cites?
+        #     Runs only for live-model answers; it can only make the status stricter.
+        from src.rag.judge import judge_answer
+        from src.rag.verifier import apply_judge
+        judge = None
+        if cand.answer_mode == "llm":
+            judge = judge_answer(getattr(self.generator, "provider", None), args.query,
+                                 raw_answer, claims, evidence_map)
+            if judge.ran:
+                report = apply_judge(claims, report, judge.verdicts, judge.reasons, evidence_map)
 
         # 3. Keep citations only from claims that the verifier accepted (fully or partially)
         active_citations: List[EvidenceCitation] = []
@@ -950,6 +1000,14 @@ class BuildGroundedAnswerTool(AgentTool):
             raw_answer, report, is_definition=definitional_term(args.query) is not None,
             cited_text=" ".join(c.snippet or "" for c in active_citations),
         )
+        if (judge is not None and judge.ran and status == ClaimVerificationStatus.SUPPORTED
+                and (judge.unsupported_content or judge.answers_question is False)):
+            # Every listed claim holds, but the answer says more than they do, or does
+            # not answer what was asked: not a fully supported answer.
+            status = ClaimVerificationStatus.PARTIALLY_SUPPORTED
+        # "Checked" means a model answer passed both the surface checks and the meaning
+        # check. With the judge switched off, answers are never labelled checked.
+        meaning_checked = bool(judge is not None and judge.ran)
 
         grounded_answer = GroundedAnswer(
             query=args.query,
@@ -991,6 +1049,8 @@ class BuildGroundedAnswerTool(AgentTool):
                 "provider": cand.provider,
                 "llm_error": cand.error,
                 "generation_latency_ms": round(cand.latency_ms, 1),
+                "meaning_checked": meaning_checked,
+                "judge": judge.summary() if judge is not None else None,
             }
         )
 

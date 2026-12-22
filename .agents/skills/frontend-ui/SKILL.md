@@ -10,7 +10,7 @@ Use when implementing user interfaces, dashboard views, contract viewers, obliga
 
 ## Critical Constraints
 1. **Status**: No frontend currently exists in the repository.
-2. **Decision Pre-requisite**: Confirm framework selection in `docs/agent-context/DECISIONS.md` before generating scaffolding.
+2. **Decision Pre-requisite**: Confirm framework selection in `docs/internal/agent-context/DECISIONS.md` before generating scaffolding.
 3. **Evidence-First UX**:
    - The UI must emphasize side-by-side or split-pane evidence display: user sees both the agent's summary and the highlighted clause in the original contract text/PDF.
 4. **Performance & Cleanliness**:

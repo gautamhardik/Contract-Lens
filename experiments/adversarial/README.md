@@ -1,6 +1,6 @@
 # Phase 22 — Hard Adversarial Benchmark Evaluation Report
 
-> **Not valid as an accuracy measure (2026-12-18).** An unanswerable query counts as "safe" when the answer has no citations or contains any of ~20 refusal words, and a citation counts as "valid" when its page and bounding box exist, not when it supports the claim. The 100 % figures follow from those definitions. See `docs/AUDIT_FINDINGS.md` §1.4.
+> **Not valid as an accuracy measure (2026-12-18).** An unanswerable query counts as "safe" when the answer has no citations or contains any of ~20 refusal words, and a citation counts as "valid" when its page and bounding box exist, not when it supports the claim. The 100 % figures follow from those definitions. See `docs/internal/AUDIT_FINDINGS.md` §1.4.
 
 
 ## Executive Summary

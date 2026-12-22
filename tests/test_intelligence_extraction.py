@@ -128,8 +128,9 @@ class TestExtractionEngine:
         # Effective date ground truth: October 6, 2015
         assert intel.effective_date.is_found
         assert intel.effective_date.normalized_value == "2015-10-06"  # ISO 8601 (raw: October 6, 2015)
-        # Notice in Turtle Beach is redacted ([*****]), so termination notice is not found or unstated
-        assert not intel.termination_notice.is_found
+        # Either party may leave without cause; the notice period itself is redacted ([*****])
+        assert intel.termination_notice.normalized_value.termination_type == "Convenience"
+        assert intel.termination_notice.normalized_value.notice_days is None
 
     def test_amx_supply_agreement_notice(self, reconstructor, extractor):
         """Test unredacted notice period on AMX Best Circuit Boards Supply Agreement (60 days)."""

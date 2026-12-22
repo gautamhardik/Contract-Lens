@@ -1,4 +1,4 @@
-"""Retrieval Evaluation Engine for ContractLens (Phase 13).
+"""Retrieval Evaluation Engine for ContractLens.
 
 Evaluates retrieval strategies against the 40-question golden benchmark.
 Measures:

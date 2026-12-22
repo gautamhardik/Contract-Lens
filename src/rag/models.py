@@ -1,4 +1,4 @@
-"""Grounded RAG Data Models for ContractLens (Phase 16).
+"""Grounded RAG Data Models for ContractLens.
 
 Defines typed representations for:
 - ClaimVerificationStatus: Formal verification outcomes (SUPPORTED, PARTIALLY_SUPPORTED, UNSUPPORTED, CONTRADICTED, INSUFFICIENT_EVIDENCE).
@@ -77,7 +77,7 @@ class GroundedAnswer(BaseModel):
 
 
 class RAGResponse(BaseModel):
-    """Full top-level response container for Phase 16 execution."""
+    """Full top-level response container for one grounded answer."""
     query: str
     answer: GroundedAnswer
     evidence_bundle: EvidenceBundle

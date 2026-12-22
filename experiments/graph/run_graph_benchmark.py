@@ -13,6 +13,7 @@ and executes structured benchmark queries across 7 evaluation categories:
 """
 
 import os
+from pathlib import Path
 import re
 import time
 import json
@@ -28,7 +29,7 @@ from src.graph.validator import GraphValidator, GraphValidationReport
 from src.graph.query import ContractGraphQueryEngine
 from tests.test_canonical_reconstruction import get_raw_path
 
-RAW_DIR = r"c:\Users\hiten\Downloads\ContractLens\Data\raw"
+RAW_DIR = str(Path(__file__).resolve().parents[2] / "Data" / "raw")
 
 # Complete 18-Contract Corpus Manifest
 CORPUS_MANIFEST = [

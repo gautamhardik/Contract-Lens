@@ -1,4 +1,4 @@
-"""Deterministic and hybrid obligation extractor for ContractLens (Phase 7).
+"""Deterministic and hybrid obligation extractor for ContractLens.
 
 Identifies candidate obligation clauses using modal triggers, section semantics,
 and contractual covenants. Resolves actors to parties (or keeps unresolved),

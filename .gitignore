@@ -65,3 +65,7 @@ experiments/
 # Local stand-in for Vercel Blob; Vercel CLI link data
 Data/blob/
 .vercel/
+__MACOSX/
+
+# Third-party evaluation datasets (downloaded, not committed)
+Data/external/

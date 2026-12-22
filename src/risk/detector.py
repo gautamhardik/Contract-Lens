@@ -70,6 +70,33 @@ def _day_periods(text: str) -> List[int]:
     return out
 
 
+_MONTHS = re.compile(r"\b(\d{1,2}|[a-z]+)\s*(?:\((\d{1,2})\))?\s*months?['\u2019]?\b", re.I)
+
+
+def _notice_days(text: str) -> Optional[int]:
+    """Longest notice period stated, in days; "twelve (12) months prior" counts as 360.
+    Only periods tied to notice count, not the length of the renewed term."""
+    from src.temporal.engine import words_to_int
+    best = None
+    for sent in _sentences(text):
+        for m in re.finditer(r"\bnotice\b|\bnotif\w+|\bprior\s+to\b|\bbefore\b", sent, re.I):
+            near = sent[max(0, m.start() - 90):m.end() + 60]
+            days = _day_periods(near)
+            for mm in _MONTHS.finditer(near):
+                n = int(mm.group(2) or 0) or (int(mm.group(1)) if mm.group(1).isdigit() else words_to_int(mm.group(1).lower()))
+                if n and not re.match(r"\s*(?:term|period|renewal|extension)", near[mm.end():]):
+                    days.append(n * 30)
+            best = max([best or 0, *days]) or None
+    return best
+
+
+# "cured within ten (10) days", "a cure period of 10 days", "within 10 days to cure"
+_CURE_PERIOD = re.compile(
+    r"\bcur(?:e|ed|ing)\b[^.;]{0,80}?\bwithin\b(?P<a>[^.;]{0,60}?\bdays?\b)"
+    r"|\bcure\s+period\s+of\b(?P<b>[^.;]{0,40}?\bdays?\b)"
+    r"|\bwithin\b(?P<c>[^.;]{0,40}?\bdays?\b)[^.;]{0,60}?\b(?:to\s+)?cure\b", re.I)
+
+
 def _monthly_rate(text: str) -> Optional[float]:
     """Interest rate in percent per month stated in the text, if any."""
     m = re.search(r"(\d+(?:\.\d+)?)\s*%\s*(?:percent\s*)?(per\s+month|a\s+month|monthly|per\s+annum|per\s+year|annually|a\s+year)?", text)
@@ -82,6 +109,13 @@ def _monthly_rate(text: str) -> Optional[float]:
     if unit:
         return rate
     return None  # a percentage with no period is not an interest rate we can compare
+
+
+def _near(text: str, clause: str, window: int = 500) -> str:
+    """`clause` with a little of what follows it: the opt-out notice is often in the next sentence."""
+    flat = " ".join((text or "").split())
+    at = flat.rfind(clause[:80]) if clause else -1
+    return flat[at:at + len(clause) + window] if at >= 0 else clause
 
 
 def _block_text(blocks, evidence) -> Optional[str]:
@@ -123,8 +157,10 @@ class RiskDetector:
         if intel and intel.renewal_language.is_found:
             raw_ren = intel.renewal_language.raw_value or ""
             ren_text = f"{raw_ren} {_block_text(blocks, intel.renewal_language.evidence) or ''}"
-            if re.search(r"automatic|successive|renew", ren_text, re.I):
-                notice = max(_day_periods(ren_text), default=None)
+            # A definition ("Renewal Term has the meaning ...") or an option to renew is no trap.
+            kind = str(intel.renewal_language.normalized_value or "")
+            if re.search(r"automatic|successive|renew", ren_text, re.I) and not re.search(r"not shown|not automatic", kind):
+                notice = _notice_days(raw_ren) or _notice_days(_near(ren_text, raw_ren))
                 severity = RiskSeverity.HIGH if notice and notice >= 60 else RiskSeverity.MEDIUM
                 window = f" Non-renewal notice: {notice} days." if notice else ""
                 add("AUTO_RENEWAL_TRAP", severity, "Automatic Renewal Mechanism",
@@ -167,8 +203,11 @@ class RiskDetector:
         for b in blocks:
             hit = None
             for sent in _sentences(b.normalized_text):
-                if re.search(r"\bcure[sd]?\b", sent, re.I):
-                    short = [d for d in _day_periods(sent) if d < 15]
+                # The period must be the time to cure a breach or default, not another
+                # deadline in the same sentence or the time to resolve an objection.
+                if re.search(r"\bbreach|\bdefault|\bterminat", sent, re.I):
+                    short = [d for m in _CURE_PERIOD.finditer(sent)
+                             for d in _day_periods(m.group("a") or m.group("b") or m.group("c")) if d < 15]
                     if short:
                         hit = (sent, min(short))
                         break

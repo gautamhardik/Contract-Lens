@@ -35,7 +35,7 @@ from experiments.evaluation.benchmark_dataset import get_evaluation_dataset
 from experiments.evaluation.benchmark_schema import BenchmarkQuestion
 
 
-RAW_DIR = r"c:\Users\hiten\Downloads\ContractLens\Data\raw"
+RAW_DIR = str(Path(__file__).resolve().parents[2] / "Data" / "raw")
 OUTPUT_DIR = Path("experiments/reranking")
 
 DOC_MAPPINGS = {

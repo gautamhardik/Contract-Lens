@@ -178,3 +178,87 @@ def test_h_multi_evidence_spans(sample_evidence_spans):
     assert len(res.resolved_citations) == 2
     doc_ids = {c.document_id for c in res.resolved_citations}
     assert "doc_03" in doc_ids
+
+
+def _span(text):
+    return {"E1": EvidenceSpan(document_id="d", filename="d.pdf", page_number=2, block_id="b1", reading_order=0,
+                               raw_text=text, normalized_text=text, bbox=BoundingBox(x0=0, y0=0, x1=1, y1=1),
+                               block_type="paragraph", is_table=False)}
+
+
+_TWO_CLAUSES = ("The Insurer may not use or further disseminate the Fund Information for other purposes, except as "
+                "may be required by applicable law, provided that the Insurer shall provide the Adviser and the Trust "
+                "written notice prior to such disclosure (unless giving notice is prohibited by law).")
+
+
+def test_second_clause_of_a_sentence_is_read_with_its_own_polarity():
+    claim = GroundedClaim(claim_id="c", evidence_ids=["E1"],
+                          text="The Insurer must provide the Adviser and the Trust written notice prior to such disclosure.")
+    res = ClaimVerifier.verify_claim(claim, _span(_TWO_CLAUSES))
+    assert res.status != ClaimVerificationStatus.CONTRADICTED, res.reason
+
+
+def test_opposite_polarity_in_a_multi_clause_sentence_is_still_caught():
+    claim = GroundedClaim(claim_id="c", evidence_ids=["E1"],
+                          text="The Insurer may use or further disseminate the Fund Information for other purposes.")
+    res = ClaimVerifier.verify_claim(claim, _span(_TWO_CLAUSES))
+    assert res.status == ClaimVerificationStatus.CONTRADICTED
+
+
+def test_ordinal_dates_in_the_clause_match_plain_dates_in_the_claim():
+    span = _span("8. Term. The Joint Venture shall commence on the 1st of March, 2003, and shall be effective until February 28, 2004.")
+    ok = ClaimVerifier.verify_claim(GroundedClaim(claim_id="c", evidence_ids=["E1"],
+        text="The Joint Venture commences on March 1, 2003 and is effective until February 28, 2004."), span)
+    assert ok.status != ClaimVerificationStatus.UNSUPPORTED, ok.reason
+    bad = ClaimVerifier.verify_claim(GroundedClaim(claim_id="c", evidence_ids=["E1"],
+        text="The Joint Venture commences on March 7, 2003."), span)
+    assert not bad.is_supported
+
+
+def test_section_numbers_in_a_claim_are_citations_not_facts():
+    span = _span("This Agreement will be governed by and construed in accordance with the laws of the State of New York.")
+    res = ClaimVerifier.verify_claim(GroundedClaim(claim_id="c", evidence_ids=["E1"],
+        text="The agreement is governed by the laws of the State of New York (Section 11(b))."), span)
+    assert res.is_supported, res.reason
+    wrong = ClaimVerifier.verify_claim(GroundedClaim(claim_id="c", evidence_ids=["E1"],
+        text="The agreement is governed by New York law and must be signed within 11 days."), span)
+    assert not wrong.is_supported
+
+
+def test_numbers_written_in_a_filled_in_blank_are_found():
+    span = _span("Either party may terminate this Agreement at any time upon ____________ (______30________) days written notice.")
+    res = ClaimVerifier.verify_claim(GroundedClaim(claim_id="c", evidence_ids=["E1"],
+        text="Either party may terminate this Agreement at any time upon 30 days written notice."), span)
+    assert res.is_supported, res.reason
+
+
+def test_a_claim_about_what_is_not_stated_is_a_gap_not_a_contradiction():
+    span = _span("Party B may not assign its rights and obligations hereunder without Party A's consent in writing.")
+    res = ClaimVerifier.verify_claim(GroundedClaim(claim_id="c", evidence_ids=["E1"],
+        text="The contract does not establish whether Party A may assign the Agreement without consent."), span)
+    assert res.status == ClaimVerificationStatus.INSUFFICIENT_EVIDENCE
+
+
+def test_date_without_a_space_after_the_comma_is_two_numbers():
+    from src.rag.verifier import _NUMBER
+    assert _NUMBER.findall("dated May 3,2006") == ["3", "2006"]
+    assert _NUMBER.findall("$2,000,000.00 and 1.5% on the 1st") == ["2,000,000.00", "1.5", "1"]
+    span = _span("THIS AGREEMENT is dated May 3,2006.")
+    ok = ClaimVerifier.verify_claim(GroundedClaim(claim_id="c", evidence_ids=["E1"],
+        text="This agreement is dated May 3, 2006."), span)
+    assert ok.is_supported, ok.reason
+    bad = ClaimVerifier.verify_claim(GroundedClaim(claim_id="c", evidence_ids=["E1"],
+        text="This agreement is dated May 4, 2006."), span)
+    assert not bad.is_supported
+
+
+def test_wrong_passage_cited_is_corrected_only_when_another_fully_supports_it():
+    spans = {"E1": _span("Invoices are payable within 45 days of receipt.")["E1"],
+             "E2": _span("Either party may give written notice of termination at least 180 days before the anniversary.")["E1"]}
+    good = GroundedClaim(claim_id="a", evidence_ids=["E1"],
+                         text="Either party may give written notice of termination at least 180 days before the anniversary.")
+    bad = GroundedClaim(claim_id="b", evidence_ids=["E1"],
+                        text="Either party may give written notice of termination at least 90 days before the anniversary.")
+    report = ClaimVerifier.verify_all_claims([good, bad], spans)
+    assert good.is_verified and good.evidence_ids == ["E2"]
+    assert not bad.is_verified and bad.evidence_ids == ["E1"] and report.supported_claims == 1

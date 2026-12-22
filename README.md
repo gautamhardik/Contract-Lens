@@ -6,7 +6,7 @@ Ask questions about your business contracts and get answers that cite the exact 
 
 | Capability | How |
 |---|---|
-| Grounded Q&A | Hybrid retrieval (BM25 + neural embeddings) → LLM answer with `[E#]` evidence ids → independent claim verification → citations with page and bounding box |
+| Grounded Q&A | Hybrid retrieval (BM25 + neural embeddings) → LLM answer with `[E#]` evidence ids → claim checks (surface facts, then meaning) → citations with page and bounding box |
 | Obligations & deadlines | Rule-based extraction of 3,000+ obligations and lifecycle events from the 18-contract sample corpus |
 | Amendments | Links an amendment to its parent agreement and produces a section-by-section before/after diff |
 | Risk signals | Rule-based flags for auto-renewal, aggressive payment terms and short cure periods (precision not yet measured) |
@@ -16,7 +16,7 @@ Every answer carries a label:
 
 | Label | Meaning |
 |---|---|
-| `supported` | Every claim the model listed was matched to a cited clause by word overlap (see `metadata.verified` below) |
+| `supported` | Every claim the model listed passed the checks against its cited clause (see `metadata.verified` below) |
 | `partially_supported` | Some claims verified, some not |
 | `insufficient_evidence` | The contracts do not contain the answer (the system refuses rather than guesses) |
 | `general_knowledge` | A definition of a term, not a claim about a contract |
@@ -26,9 +26,53 @@ and an `answer_mode`: `llm`, `offline` (no LLM configured), `fallback` (LLM fail
 
 In `offline` and `fallback` mode the answer is a set of verbatim quotes. `supported` then means only that the quotes are accurate; nothing has checked that they answer the question. The API reports this as `metadata.answers_question_checked: false` and the UI shows "Quoted from contract · relevance not checked" instead of "Verified".
 
-`metadata.verified` is the one flag clients should rely on: it is `true` only when a language model answered and every listed claim was matched to a cited clause. Comparison tables (`answer_mode: structured`) are built from extracted fields and are never `verified`. An LLM answer whose claims are `unsupported` or `contradicted` is withheld (`metadata.answer_withheld: true`): the response says no verified answer was found and cites the closest clauses.
+`metadata.verified` is the one flag clients should rely on: it is `true` only when a language model answered, every listed claim passed the surface checks against its cited clause, and the meaning check ran and agreed (`metadata.meaning_checked: true`). Comparison tables (`answer_mode: structured`) are built from extracted fields: at most `partially_supported`, never `verified`. An LLM answer whose claims are `unsupported` or `contradicted` is withheld (`metadata.answer_withheld: true`): the response says no verified answer was found and cites the closest clauses.
 
-Limits of the check: matching is by word overlap with the cited clause, so it does not yet catch a claim that swaps the parties or reverses a condition, and it checks the claims the model lists rather than every sentence of the answer.
+How answers are checked:
+
+1. **Surface checks** (`src/rag/verifier.py`, deterministic): the cited passage exists, and the parties, negations and quantities in each claim appear in it; numbers in the answer text must appear in the cited clauses.
+2. **Meaning check** (`src/rag/judge.py`): a second, narrow model call reads each claim next to only the passages it cites and rules `supported`, `not_supported` (broader than the clause, drops a condition, wrong party) or `contradicted`. It can reject what the surface checks accepted. The other way round it only softens: a claim they called contradicted on wording alone (never a wrong number or date) counts as partly supported when the meaning check finds the clause supports it, so the answer is shown as not fully verified instead of hidden. If it cannot run (model down, request time budget used up) the answer is labelled "facts match the clauses · meaning not checked", never "checked". Switching it off (`CONTRACTLENS_ANSWER_JUDGE=off`) saves one model call (about 8 s) per question, but then no answer is labelled checked.
+
+Limits: the meaning check is the same model family judging its own answer, so it shares some of its blind spots; it checks the claims the model lists plus a yes/no on whether the answer says more than they do.
+
+### Answer formats
+
+Ask for a form and the answer uses it, built only from the contract text (`src/rag/formats.py`). Only the requested format's instruction is added to the prompt, so ordinary questions cost no extra tokens on the free model.
+
+| Ask for | You get |
+|---|---|
+| table, comparison ("compare", "side by side", "vs") | a markdown table; comparisons get one column per contract |
+| summary, executive summary, TL;DR, key points / bullets | a lead sentence and bullets; the executive summary adds watch-outs (≤ 200 words) |
+| Q&A / FAQ | question-and-answer pairs with sections |
+| essay, plain English | paragraphs; plain English explains legal terms for non-lawyers |
+| report, legal memo (IRAC) | sectioned document: summary / key terms / obligations / risks / open questions, or question / short answer / clauses / analysis / conclusion |
+| contract abstract (key terms, term sheet) | a Term \| Detail table: parties, dates, renewal, termination, payment, law, liability, confidentiality |
+| obligations register, risk register | Party \| Obligation \| Deadline \| Section, or Risk \| Clause \| Why \| Severity (labelled as an assessment) \| Point to check |
+| timeline / key dates, checklist / due diligence, step-by-step | dated table, `- [ ]` checklist, numbered procedure |
+| glossary, negotiation points | defined terms; clause-by-clause asks (labelled as suggestions) |
+| email / letter, slides, CSV / JSON | a draft with placeholders, a slide outline, a fenced data block |
+| "… in Spanish" (and 18 other languages) | the answer in that language; claims stay in the contract's language so they can still be checked |
+
+Follow-ups reuse the previous question: after an answer, "make that a table", "now as a memo" or the **Reformat** buttons under the answer re-ask it in the new form (`previous_query` in `POST /api/query`). Search ignores the format words, so "draft a memo on whether X can terminate" searches for "whether X can terminate".
+
+### Models
+
+Chat: NVIDIA's free API (`NVIDIA_MODEL_NAME`, default Nemotron 3.5 Super) with OpenRouter as backup when `OPENROUTER_API_KEY` is set. With a backup, NVIDIA gets one try (40 s) and OpenRouter answers on failure, itself falling back through `OPENROUTER_FALLBACK_MODELS` (default: Nemotron Lightning, Gemma 4 31B, Gemma 4 26B, all free). Measured 2026-12-22 on three verified questions with the app's own prompts: Nemotron 3.5 Super and Qwen4 35B answered all three correctly; Kimi, MiniMax, GLM, StepFun and Inkling on NVIDIA's free API timed out, and several listed models are not available to a free key. OpenRouter's free models are shared by all its users and are sometimes rate-limited upstream; its free tier allows 50 requests a day.
+
+Answers use no hidden model reasoning by default (`NVIDIA_THINKING=on` restores it): it made them 3-4 times slower and no more accurate. An ordinary question waits 22 s for NVIDIA before switching to the backup. Answers are kept in `Data/cache/answers.json`, so repeats stay instant after a restart until the contracts, code or model settings change.
+
+Embeddings: every embedding model on NVIDIA's free API was unavailable to this key on 2026-12-22 (down or not enabled), and OpenRouter's free embedding models run on the same NVIDIA service. Search then uses BM25 + LSA and retries the neural model every 10 minutes.
+
+An in-app embedding model is available as an option (`CONTRACTLENS_DENSE=local`, `pip install -r requirements-local-embeddings.txt`; `src/retrieval/local_dense.py`). It is off by default because it did not help on contracts the system was not tuned on. Mean reciprocal rank of the right passage (`scripts/eval_retrieval.py --dense …`, files `experiments/evaluation/retrieval_*.json`, 2026-12-22):
+
+| Search | CUAD, 102 unseen contracts | CUAD, question names the contract | 18 bundled contracts |
+|---|---|---|---|
+| BM25 only | 0.596 | 0.579 | **0.817** |
+| BM25 + LSA (default) | **0.601** | **0.626** | 0.663 |
+| BM25 + bge-small-en-v1.5 (in app, 67 MB) | 0.584 | 0.555 | 0.726 |
+| BM25 + potion-retrieval-32M (in app, static) | 0.565 | 0.569 | 0.724 |
+
+The bge option would also add about 90 MB of packages to the Vercel function (366 MB today, limit 500 MB) and fetch the model on each cold start.
 
 ## Architecture
 
@@ -78,15 +122,63 @@ Production requires `CONTRACTLENS_API_KEYS` (`key:role` pairs; roles `viewer`, `
 - `GET /metrics` – Prometheus metrics (latency, LLM calls/tokens/failures, fallback answers, ingestion); admin key
 - `GET /api/ops/summary` – live operational summary; admin key
 - Uploads: PDF only, ≤`CONTRACTLENS_MAX_UPLOAD_MB` (25; 4 on Vercel) per file, ≤`CONTRACTLENS_MAX_UPLOAD_PAGES` (500) pages, ≤`CONTRACTLENS_MAX_UPLOAD_FILES` (10) per request. Scanned PDFs are OCR'd when `OCR_SPACE_API_KEY` (or `OCR_PROVIDER=nvidia`) is set, up to `CONTRACTLENS_MAX_OCR_PAGES` (40) pages; otherwise they are rejected. Deleting an upload also deletes its parsed text and embeddings.
+- Calls to the NVIDIA API (`src/rag/resilience.py`): each question has a total time budget (`CONTRACTLENS_QUERY_BUDGET_SECONDS`, 110); retries honour `Retry-After` and otherwise back off with random jitter (`NVIDIA_MAX_ATTEMPTS`, 3); after 5 consecutive failures calls pause for 30 s (circuit breaker, shown in `/api/health`) and answers fall back to quoting the contract.
+- Public demo limits: questions are limited per visitor (`CONTRACTLENS_QUERY_RATE_LIMIT` 6/min, `CONTRACTLENS_QUERY_DAILY_LIMIT` 100/day) and for the whole site (`CONTRACTLENS_QUERY_GLOBAL_DAILY_LIMIT` 1,500/day), because every question spends the shared free model quota; answers served from the cache and admin keys do not count. At most `CONTRACTLENS_MAX_CONCURRENT_QUERIES` (4) questions run at once; Stop or closing the page ends the remaining model calls. Adding, removing and clearing contracts need an admin key, entered with the key button in the app's sidebar.
+- If NVIDIA's chat API cannot answer and `OPENROUTER_API_KEY` is set, the same question goes to OpenRouter (default: the free version of the same NVIDIA model; it has its own circuit breaker). The answer is credited to the provider that wrote it, and `/api/health` lists the backup. OpenRouter's free tier allows 50 requests a day, so it covers outages, not regular traffic.
+- If the embeddings service is down, search uses the offline LSA method and retries every 10 minutes (`/api/health` → `dense_retrieval` says which is in use). An outage is never cached as "no vector".
+- API reference: `/docs` (Swagger) and `/redoc` are public on purpose; they show the endpoints, not data.
 - Runbooks and alert thresholds: [`docs/OPERATIONS.md`](docs/OPERATIONS.md)
 
 ## Quality
 
 `scripts/evaluate.py` sends the 40-question gold set (`experiments/evaluation/benchmark_dataset.py`) and the 60-question adversarial set through the real API and checks answers against the expected answers. CI runs it as a release gate (`.github/workflows/ci.yml`): ≥85 % correct, 100 % refusals on unanswerable questions, no wrong answer labelled `supported`. The gate runs on `main` when the `NVIDIA_API_KEY` repository secret is set; without it the job is skipped with a notice.
 
-Limits of this gate: the questions were written by the same author on the same 18 contracts the extraction rules were developed on, an answer counts as correct at ≥60 % token overlap with the expected answer, and a refusal is recognised by phrase lists. No `evaluate.py` result is committed. Accuracy on contracts the system has not seen has not been measured.
+Limits of this gate: the questions were written by the same author on the same 18 contracts the extraction rules were developed on, an answer counts as correct at ≥60 % token overlap with the expected answer, and a refusal is recognised by phrase lists. No `evaluate.py` result is committed.
 
-The numbers in `experiments/*/README.md` and `docs/agent-context/STATUS.md` are not evidence of accuracy: several were produced with a scripted mock LLM, with retrieval restricted to the correct document, or with metrics that are 100 % by construction. See `docs/AUDIT_FINDINGS.md` §1.4.
+**Extraction on unseen contracts (CUAD).** `scripts/eval_cuad.py` prints the 102 contracts of CUAD v1's test split ([Atticus Project](https://www.atticusprojectai.org/cuad), CC BY 4.0, labelled by lawyers) to PDF, runs the app's own parsing and extraction, and scores against the labels. Rules were adjusted using CUAD's separate training contracts only. Result (`experiments/evaluation/cuad_results.json`):
+
+| Field | Precision | Recall | Recall before 2026-12-22 |
+|---|---:|---:|---:|
+| Governing law | 0.97 | 0.82 | 0.82 |
+| Effective date | 0.84 | 0.78 | 0.73 |
+| Parties (at least one named correctly) | 0.96 | 0.85 | 0.76 |
+| Renewal clause detected | 0.81 | 0.81 | 0.58 |
+| Calendar end date | 0.91 | 0.48 | 0.38 |
+| Termination without cause detected | 0.91 | 0.69 | 0.24 |
+
+The newer rules were written on training contracts, but a few wrong matches seen on the test contracts (open-ended terms read as renewals, exits that need both parties' agreement) were then fixed, so the renewal and termination scores are not fully independent. Precision on renewal fell from 0.94: several of the extra matches are options to extend that the labels leave out.
+
+Read it as: when a field is filled in it is usually right; many contracts leave it empty.
+
+**Chat answers on unseen contracts (CUAD).** `scripts/eval_answers_cuad.py` loads sampled CUAD test contracts as the only corpus, asks ordinary questions through `POST /api/query` with the contract selected (governing law, dates, term, renewal, termination for convenience, assignment, liability cap, non-compete, exclusivity, audit, insurance, minimum commitment, warranty), and also asks about clauses the lawyers found absent. A model from a different family (Qwen 4 35B) grades each answer against the labelled clause and records a reason. Each set uses different contracts; bugs found on one set were fixed before the next (`experiments/evaluation/answer_accuracy_cuad_set*.json`, 2026-12-22):
+
+| | Set 1 | Set 2 | Set 3 | Set 4 |
+|---|---:|---:|---:|---:|
+| Questions (contracts) | 49 (25) | 46 (25) | 50 (25) | 31 (17) |
+| Correct | 77.6 % | 76.1 % | 80.0 % | 87.1 % |
+| Partly correct | 4.1 % | 4.3 % | 2.0 % | 0 % |
+| Wrong | 4.1 % | 6.5 % | 8.0 % | 6.5 % |
+| Declined | 14.3 % | 13.0 % | 10.0 % | 6.5 % |
+| Declined although the clause exists | 5 of 36 | 5 of 33 | 5 of 37 | 2 of 22 |
+| Clause absent: correct | 11 of 13 | 12 of 13 | 13 of 13 | 9 of 9 |
+| Marked verified: correct | 19 of 20 | 18 of 19 | 24 of 26 | 16 of 18 |
+
+**After the speed and accuracy changes of 2026-12-22** (no hidden model reasoning, a second search before "not found", better search weights, checker fixes), the same questions were asked again (`answer_accuracy_cuad_set*_final.json`):
+
+| 127 questions, sets 2-4 | Before | After |
+|---|---:|---:|
+| Correct | 104 (82 %) | 115 (91 %) |
+| Partly correct | 1 | 6 |
+| Wrong | 9 | 5 |
+| Declined | 13 | 1 |
+| Marked verified: correct | 59 of 63 | 64 of 71 |
+| Median time per set | 26-27 s | 7-10 s |
+
+Read this as a before/after comparison, not a fresh test: these questions had helped find earlier bugs, and set 4 alone did not improve (27 of 31 both times).
+
+The table above it shows each set when first asked. Set 2 follows the first routing and checker fixes; set 3 adds the prompt and search-depth changes; set 4 adds further checker fixes. The trend is encouraging but not proven: the sets are small (one rate is roughly ±12 points), and the free model varies between runs. Re-asking set 2 after the prompt and search changes gave 80.4 % correct with the same 13.0 % declined, with three answers moving each way between correct and declined. No clause was invented for the 48 questions about absent clauses. The reverse error does happen: the system sometimes says no such provision appears in the searched sections when one exists. One grader model, rulings saved but not all checked by hand; some CUAD labels are debatable (two set 4 "wrong" dates are contracts that state two dates).
+
+The numbers in `experiments/*/README.md` and `docs/internal/agent-context/STATUS.md` are not evidence of accuracy: several were produced with a scripted mock LLM, with retrieval restricted to the correct document, or with metrics that are 100 % by construction. See `docs/internal/AUDIT_FINDINGS.md` §1.4.
 
 ## Tests
 
@@ -114,3 +206,7 @@ scripts/        cache build, evaluation gate
 experiments/    research benchmarks and datasets
 Data/raw        sample contracts (18 PDFs)
 ```
+
+## Licence
+
+Code: MIT (`LICENSE`). The sample contracts in `Data/raw/` are public SEC EDGAR filings by third parties and are not covered by it; sources are listed in [`Data/SOURCES.md`](Data/SOURCES.md).

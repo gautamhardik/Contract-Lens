@@ -2,9 +2,9 @@
 
 **Evaluation Date**: 2026-09-19  
 **Deliverables Evaluated**:
-- Canonical Document Schema: [`src/models/canonical.py`](file:///c:/Users/hiten/Downloads/ContractLens/src/models/canonical.py)
-- Structural Reconstructor: [`src/ingestion/reconstructor.py`](file:///c:/Users/hiten/Downloads/ContractLens/src/ingestion/reconstructor.py)
-- Benchmark JSON: [`experiments/reconstruction/evaluation_results.json`](file:///c:/Users/hiten/Downloads/ContractLens/experiments/reconstruction/evaluation_results.json)
+- Canonical Document Schema: [`src/models/canonical.py`](../../src/models/canonical.py)
+- Structural Reconstructor: [`src/ingestion/reconstructor.py`](../../src/ingestion/reconstructor.py)
+- Benchmark JSON: [`experiments/reconstruction/evaluation_results.json`](evaluation_results.json)
 
 ---
 

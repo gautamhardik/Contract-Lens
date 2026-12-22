@@ -1,4 +1,4 @@
-"""Grounded RAG and Claim Verification Package for ContractLens (Phase 16).
+"""Grounded RAG and Claim Verification Package for ContractLens.
 
 Exports:
 - Models: ClaimVerificationStatus, GroundedClaim, VerificationResult, VerificationReport, GroundedAnswer, RAGResponse

@@ -5,7 +5,7 @@ This workspace is configured with a persistent, context-efficient agent memory s
 ## 🎯 Task Execution Protocol
 Future tasks must follow the bounded execution loop:
 ```
-Read docs/agent-context/STATUS.md & FILE_MAP.md
+Read docs/internal/agent-context/STATUS.md & FILE_MAP.md
            ↓
 Identify minimum relevant files (Do NOT scan whole repo)
            ↓
@@ -13,19 +13,19 @@ Make focused changes adhering to .agents/rules/
            ↓
 Run targeted validation
            ↓
-Update docs/agent-context/ if durable facts changed (see CONTEXT_PROTOCOL.md)
+Update docs/internal/agent-context/ if durable facts changed (see CONTEXT_PROTOCOL.md)
            ↓
 STOP
 ```
 
 ## 📚 Key Context Pointers
-- **Mission & Constraints**: [`docs/agent-context/PROJECT.md`](file:///c:/Users/hiten/Downloads/ContractLens/docs/agent-context/PROJECT.md)
-- **Current Status & Milestones**: [`docs/agent-context/STATUS.md`](file:///c:/Users/hiten/Downloads/ContractLens/docs/agent-context/STATUS.md)
-- **Directory Orientation**: [`docs/agent-context/FILE_MAP.md`](file:///c:/Users/hiten/Downloads/ContractLens/docs/agent-context/FILE_MAP.md)
-- **Architecture (Current vs Planned)**: [`docs/agent-context/ARCHITECTURE.md`](file:///c:/Users/hiten/Downloads/ContractLens/docs/agent-context/ARCHITECTURE.md)
-- **Engineering Decisions**: [`docs/agent-context/DECISIONS.md`](file:///c:/Users/hiten/Downloads/ContractLens/docs/agent-context/DECISIONS.md)
-- **Dataset Inventory**: [`docs/agent-context/DATASET.md`](file:///c:/Users/hiten/Downloads/ContractLens/docs/agent-context/DATASET.md)
-- **Memory Protocol**: [`docs/agent-context/CONTEXT_PROTOCOL.md`](file:///c:/Users/hiten/Downloads/ContractLens/docs/agent-context/CONTEXT_PROTOCOL.md)
+- **Mission & Constraints**: [`docs/internal/agent-context/PROJECT.md`](docs/internal/agent-context/PROJECT.md)
+- **Current Status & Milestones**: [`docs/internal/agent-context/STATUS.md`](docs/internal/agent-context/STATUS.md)
+- **Directory Orientation**: [`docs/internal/agent-context/FILE_MAP.md`](docs/internal/agent-context/FILE_MAP.md)
+- **Architecture (Current vs Planned)**: [`docs/internal/agent-context/ARCHITECTURE.md`](docs/internal/agent-context/ARCHITECTURE.md)
+- **Engineering Decisions**: [`docs/internal/agent-context/DECISIONS.md`](docs/internal/agent-context/DECISIONS.md)
+- **Dataset Inventory**: [`docs/internal/agent-context/DATASET.md`](docs/internal/agent-context/DATASET.md)
+- **Memory Protocol**: [`docs/internal/agent-context/CONTEXT_PROTOCOL.md`](docs/internal/agent-context/CONTEXT_PROTOCOL.md)
 
 ## ⚠️ Non-Negotiable Constraints
 1. `Data/raw/` is strictly immutable. Never edit, move, or delete original PDFs.

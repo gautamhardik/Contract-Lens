@@ -1,6 +1,6 @@
-"""Query-Adaptive Retrieval & Selective Reranking for ContractLens (Phase 20).
+"""Query-Adaptive Retrieval & Selective Reranking for ContractLens.
 
-Consumes Phase 19 QueryUnderstanding to form a strongly typed RetrievalQuery.
+Consumes QueryUnderstanding to form a strongly typed RetrievalQuery.
 Applies intent-aware candidate generation, adaptive fusion weighting,
 deterministic difficulty detection, and selective FlashRank cross-encoder reranking.
 
@@ -30,7 +30,7 @@ from src.agent.understanding import (
 # ==============================================================================
 
 class RetrievalQuery(BaseModel):
-    """Normalized retrieval query representation driven by Phase 19 QueryUnderstanding."""
+    """Normalized retrieval query representation driven by QueryUnderstanding."""
     original_query: str
     expanded_query: str
     intent: QueryIntent
@@ -46,7 +46,7 @@ class RetrievalQuery(BaseModel):
         understanding: QueryUnderstanding,
         target_document_ids: Optional[List[str]] = None,
     ) -> "RetrievalQuery":
-        """Create a RetrievalQuery strictly from a Phase 19 QueryUnderstanding object."""
+        """Create a RetrievalQuery strictly from a QueryUnderstanding object."""
         docs = list(target_document_ids or [])
         if understanding.target_document_id and understanding.target_document_id not in docs:
             docs.append(understanding.target_document_id)

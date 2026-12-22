@@ -1,4 +1,4 @@
-"""Chunking Strategies for ContractLens (Phase 11).
+"""Chunking Strategies for ContractLens.
 
 Implements interchangeable chunking strategies:
 A. FixedSlidingWindowChunker: Baseline token/character window with overlap.

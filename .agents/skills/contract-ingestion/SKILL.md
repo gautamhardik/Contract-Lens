@@ -15,7 +15,7 @@ Use when implementing or modifying PDF document loading, text extraction, layout
 4. **Tool Evaluation**: Benchmark parser choices (PyMuPDF, pdfplumber, etc.) on challenging layouts (tables, multi-column text) before finalizing.
 
 ## Typical Workflow
-1. Read `docs/agent-context/DATASET.md` for document profiles.
+1. Read `docs/internal/agent-context/DATASET.md` for document profiles.
 2. Select target subset for ingestion testing.
 3. Run extraction pipeline generating structured JSON or markdown with page/coordinate metadata.
 4. Validate extraction fidelity (verify headers, tables, and page boundaries).

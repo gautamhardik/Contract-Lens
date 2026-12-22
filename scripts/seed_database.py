@@ -66,13 +66,14 @@ def main() -> int:
     # visitor's request (that would take longer than a function may run).
     docs = store.load_documents(reparse_stale=True)
 
-    if args.no_embed or not os.environ.get("NVIDIA_API_KEY"):
+    from src.retrieval.local_dense import make_neural_retriever, neural_backend
+    kind = neural_backend()
+    if args.no_embed or not kind:
         print("Embeddings: skipped (retrieval uses BM25 + LSA until they exist).")
         return 0
     from src.retrieval.chunking import SectionAwareChunker
-    from src.retrieval.neural_dense import NvidiaEmbeddingRetriever
     chunks = [c for sd in docs for c in SectionAwareChunker().chunk(sd.document)]
-    retriever = NvidiaEmbeddingRetriever()
+    retriever = make_neural_retriever(kind)
     missing = retriever.missing_count(chunks)
     print(f"Embeddings: {missing} of {len(chunks)} chunks to compute with {retriever.model}")
     if missing:

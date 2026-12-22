@@ -10,6 +10,9 @@ import re
 from typing import List, Optional, Tuple, Dict, Any
 import fitz
 
+_LIGATURES = str.maketrans({"\ufb00": "ff", "\ufb01": "fi", "\ufb02": "fl", "\ufb03": "ffi",
+                             "\ufb04": "ffl", "\ufb05": "st", "\ufb06": "st"})
+
 from src.models.canonical import (
     BlockType,
     BoundingBox,
@@ -97,6 +100,10 @@ class StructuralReconstructor:
 
             for b_idx, b in enumerate(raw_blocks):
                 x0, y0, x1, y1, text, bno, btype = b
+                # PDFs exported from word processors and typesetters often store "fi",
+                # "ff" etc. as single ligature characters: "Eﬀective Date" would not
+                # match any pattern or search for "Effective Date".
+                text = text.translate(_LIGATURES)
                 raw_text = text
                 normalized_text = " ".join(text.strip().split())
 

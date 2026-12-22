@@ -1,4 +1,4 @@
-"""LLM Provider Abstraction and Generators for ContractLens (Phase 16).
+"""LLM Provider Abstraction and Generators for ContractLens.
 
 Provides:
 - BaseLLMProvider: Injectable interface for text/structured generation.
@@ -7,9 +7,11 @@ Provides:
 - GroundedAnswerGenerator: Formats EvidenceBundle, calls provider, and extracts structured claims.
 """
 
+import json
+import logging
 import os
 import re
-import json
+import threading
 import time
 from abc import ABC, abstractmethod
 from typing import Dict, Any, List, Optional, Tuple
@@ -17,6 +19,8 @@ from typing import Dict, Any, List, Optional, Tuple
 from src.evidence.models import EvidenceBundle, EvidenceSpan
 from src.rag.models import GroundedClaim, GroundedAnswer, ClaimVerificationStatus
 from src.rag.prompts import SYSTEM_GROUNDING_PROMPT, format_evidence_for_prompt, build_rag_user_prompt
+
+logger = logging.getLogger("contractlens.llm")
 
 
 class LLMUnavailableError(RuntimeError):
@@ -33,7 +37,7 @@ class BaseLLMProvider(ABC):
         return type(self).__name__
 
     @abstractmethod
-    def generate(self, system_prompt: str, user_prompt: str, purpose: str = "answer") -> str:
+    def generate(self, system_prompt: str, user_prompt: str, purpose: str = "answer", **kwargs) -> str:
         """Generate response string from system and user prompt."""
         pass
 
@@ -64,7 +68,7 @@ class FakeLLMProvider(BaseLLMProvider):
         "sla": "A Service Level Agreement (SLA) defines the expected quality, uptime, responsiveness, and performance metrics that a service provider must deliver.",
     }
 
-    def generate(self, system_prompt: str, user_prompt: str, purpose: str = "answer") -> str:
+    def generate(self, system_prompt: str, user_prompt: str, purpose: str = "answer", **kwargs) -> str:
         self.call_history.append({"system": system_prompt, "user": user_prompt})
 
         # Check canned responses
@@ -197,7 +201,7 @@ class GeminiLLMProvider(BaseLLMProvider):
         self.model_name = model_name
         self.api_key = api_key or os.environ.get("GEMINI_API_KEY")
 
-    def generate(self, system_prompt: str, user_prompt: str, purpose: str = "answer") -> str:
+    def generate(self, system_prompt: str, user_prompt: str, purpose: str = "answer", **kwargs) -> str:
         if not self.api_key:
             raise LLMUnavailableError("GEMINI_API_KEY not found in environment.")
 
@@ -228,24 +232,111 @@ class GeminiLLMProvider(BaseLLMProvider):
             return resp.text
 
 
+class FailoverLLMProvider(BaseLLMProvider):
+    """Ask `primary`; if it cannot answer (outage, open circuit, rate limit), ask
+    `backup` with whatever time the request has left. `name` reports the provider
+    that produced the last answer on this thread, so answers are attributed honestly."""
+
+    is_live = True
+
+    def __init__(self, primary: BaseLLMProvider, backup: BaseLLMProvider):
+        self.primary = primary
+        self.backup = backup
+        self._last = threading.local()
+
+    @property
+    def name(self) -> str:
+        return getattr(self._last, "name", None) or self.primary.name
+
+    def generate(self, system_prompt: str, user_prompt: str, purpose: str = "answer", **kwargs) -> str:
+        from src.rag import resilience
+        # An ordinary answer takes 5-15 s: when the first provider has not answered by then
+        # it is stalled, and the backup is quicker than waiting out the full limit.
+        first = dict(kwargs)
+        if "ANSWER FORMAT" not in user_prompt and hasattr(self.primary, "timeout_seconds"):
+            first["max_seconds"] = float(os.environ.get("NVIDIA_QUICK_TIMEOUT_SECONDS") or 22)
+        try:
+            text = self.primary.generate(system_prompt, user_prompt, purpose=purpose, **first)
+            self._last.name = self.primary.name
+            return text
+        except LLMUnavailableError as primary_error:
+            # A dropped connection (no network for a moment) fails both providers at once
+            # and usually passes: wait briefly and ask the first one again.
+            if "getaddrinfo" in str(primary_error) or "forcibly closed" in str(primary_error) or "Connection reset" in str(primary_error):
+                left = resilience.remaining()
+                if not resilience.cancelled() and (left is None or left > 30):
+                    import time as _time
+                    _time.sleep(float(os.environ.get("CONTRACTLENS_RECONNECT_SECONDS") or 4))
+                    try:
+                        text = self.primary.generate(system_prompt, user_prompt, purpose=purpose, **kwargs)
+                        self._last.name = self.primary.name
+                        return text
+                    except LLMUnavailableError as again:
+                        primary_error = again
+            if resilience.cancelled() or (resilience.remaining() is not None and resilience.remaining() < 5):
+                raise
+            logger.warning("%s could not answer (%s); asking the backup %s.",
+                           self.primary.name, str(primary_error)[:160], self.backup.name)
+            try:
+                from src.api.observability import metrics
+                metrics.record_event("llm_backup_used")
+            except Exception:
+                pass
+            try:
+                text = self.backup.generate(system_prompt, user_prompt, purpose=purpose, **kwargs)
+            except LLMUnavailableError as backup_error:
+                raise LLMUnavailableError(f"{primary_error}; backup: {backup_error}") from backup_error
+            self._last.name = self.backup.name
+            return text
+
+    def check_model(self, ttl_seconds: float = 600.0) -> Dict[str, Any]:
+        result = dict(self.primary.check_model(ttl_seconds)) if hasattr(self.primary, "check_model") else {}
+        if hasattr(self.backup, "check_model"):
+            result["backup"] = self.backup.check_model(ttl_seconds)
+        return result
+
+
 def get_default_llm_provider() -> BaseLLMProvider:
     """Factory creating the best available production LLM provider.
 
     Precedence:
-    1. NvidiaNIMProvider (if NVIDIA_API_KEY is present or LLM_PROVIDER=nvidia)
-    2. GeminiLLMProvider (if GEMINI_API_KEY is present or LLM_PROVIDER=gemini)
-    3. FakeLLMProvider (offline deterministic mode)
+    1. NvidiaNIMProvider (if NVIDIA_API_KEY is present or LLM_PROVIDER=nvidia), with
+       OpenRouterProvider as its backup when OPENROUTER_API_KEY is set
+       (CONTRACTLENS_LLM_BACKUP=off disables the backup)
+    2. OpenRouterProvider alone (LLM_PROVIDER=openrouter, or only OPENROUTER_API_KEY set)
+    3. GeminiLLMProvider (if GEMINI_API_KEY is present or LLM_PROVIDER=gemini)
+    4. FakeLLMProvider (offline deterministic mode)
     """
     provider_type = os.environ.get("LLM_PROVIDER", "").strip().lower()
     if provider_type in ("none", "offline", "fake", "deterministic"):
         return FakeLLMProvider()
 
+    has_openrouter = bool(os.environ.get("OPENROUTER_API_KEY", "").strip())
+    backup_on = os.environ.get("CONTRACTLENS_LLM_BACKUP", "on").strip().lower() not in ("off", "false", "0", "no")
+
+    if provider_type == "openrouter":
+        from src.rag.nvidia_provider import OpenRouterProvider
+        return OpenRouterProvider()
+
     if provider_type == "nvidia" or os.environ.get("NVIDIA_API_KEY"):
         try:
-            from src.rag.nvidia_provider import NvidiaNIMProvider
-            return NvidiaNIMProvider()
+            from src.rag.nvidia_provider import NvidiaNIMProvider, OpenRouterProvider
+            if has_openrouter and backup_on:
+                # With a backup, one try on NVIDIA's (often overloaded) free API, then
+                # the backup: retries there cost 30-60 s per answer (measured 2026-12-22).
+                # NVIDIA_MAX_ATTEMPTS / NVIDIA_TIMEOUT_SECONDS still override.
+                primary = NvidiaNIMProvider(
+                    max_retries=int(os.environ.get("NVIDIA_MAX_ATTEMPTS") or 1),
+                    timeout_seconds=float(os.environ.get("NVIDIA_TIMEOUT_SECONDS") or 40))
+                return FailoverLLMProvider(primary, OpenRouterProvider())
+            primary = NvidiaNIMProvider()
+            return primary
         except Exception:
             pass
+
+    if has_openrouter and not provider_type:
+        from src.rag.nvidia_provider import OpenRouterProvider
+        return OpenRouterProvider()
 
     if provider_type == "gemini" or os.environ.get("GEMINI_API_KEY"):
         try:
@@ -254,6 +345,61 @@ def get_default_llm_provider() -> BaseLLMProvider:
             pass
 
     return FakeLLMProvider()
+
+
+# One id, or a run of ids joined by commas / "and" / "through": "[E2], [E5]".
+_EVIDENCE_ID = re.compile(r"\s*\[E\d+\](?:\s*(?:,|;|and|&|-|–|—|through|to)\s*\[E\d+\])*")
+# Ids written without brackets, inside brackets: "(E1–E8)", "(E2, E5)".
+_BARE_ID_PARENS = re.compile(r"\s*\(\s*E\d+(?:\s*(?:,|;|and|&|-|–|—|through|to)\s*E\d+)*\s*\)")
+# What is left of "([E1] through [E8])" or "([E2], [E5])" once the ids are gone.
+_EMPTY_PARENS = re.compile(r"\s*\(\s*(?:(?:through|to|and|or|&|-|–|—|,|;)\s*)*\)")
+
+
+_ID_ONLY_CELL = re.compile(r"^\s*\[?E\d+\]?(?:\s*(?:,|;|/|&|and)\s*\[?E\d+\]?)*\s*$")
+_TABLE_SEP = re.compile(r"^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$")
+
+
+def _cells(line: str) -> List[str]:
+    row = line.strip()
+    row = row[1:] if row.startswith("|") else row
+    row = row[:-1] if row.endswith("|") else row
+    return [c.strip() for c in row.split("|")]
+
+
+def drop_empty_table_columns(text: str) -> str:
+    """Remove markdown-table columns that are empty in every body row (an "Evidence"
+    column whose [E#] ids were stripped, for example)."""
+    lines = text.split("\n")
+    out, i = [], 0
+    while i < len(lines):
+        if "|" in lines[i] and i + 1 < len(lines) and _TABLE_SEP.match(lines[i + 1]):
+            j = i + 2
+            while j < len(lines) and "|" in lines[j] and lines[j].strip():
+                j += 1
+            header = _cells(lines[i])
+            # a cell holding only evidence ids ("E4", "E2, E5") carries nothing for the reader
+            body = [["" if _ID_ONLY_CELL.match(c) else c for c in _cells(r)] for r in lines[i + 2:j]]
+            keep = [c for c in range(len(header)) if not body or any(c < len(r) and r[c] for r in body)]
+            if body and 0 < len(keep) <= len(header):
+                out.append("| " + " | ".join(header[c] for c in keep) + " |")
+                out.append("|" + "---|" * len(keep))
+                out += ["| " + " | ".join(r[c] if c < len(r) else "" for c in keep) + " |" for r in body]
+            else:
+                out += lines[i:j]
+            i = j
+            continue
+        out.append(lines[i])
+        i += 1
+    return "\n".join(out)
+
+
+def strip_evidence_ids(text: str) -> str:
+    """Remove the model's [E#] passage ids (the UI shows citations separately) and
+    the empty brackets or connectors they leave behind."""
+    text = _EVIDENCE_ID.sub("", text)
+    text = _BARE_ID_PARENS.sub("", text)
+    text = _EMPTY_PARENS.sub("", text)
+    return re.sub(r"[ \t]+([.,;:])", r"\1", text).strip()
 
 
 class CandidateAnswer:
@@ -294,14 +440,35 @@ class GroundedAnswerGenerator:
 
         mode = "llm" if getattr(self.provider, "is_live", True) else "offline"
         error = None
+        # A requested format (table, memo, report ...) is mostly rewriting: ask for it
+        # without hidden reasoning, which otherwise used the whole token budget on long
+        # formatted answers and returned nothing (observed 2026-12-22).
+        from src.rag.formats import format_instruction
+        kwargs = {"thinking": False} if (mode == "llm" and format_instruction(query)) else {}
         try:
-            raw_output = self.provider.generate(SYSTEM_GROUNDING_PROMPT, user_prompt)
+            raw_output = self.provider.generate(SYSTEM_GROUNDING_PROMPT, user_prompt, **kwargs)
             if mode == "llm" and not _has_answer_json(raw_output):
                 # Free text instead of the answer object (usually the model thinking
                 # aloud). Ask once more; if it still is not an answer, do not present it.
-                raw_output = self.provider.generate(SYSTEM_GROUNDING_PROMPT, user_prompt)
+                raw_output = self.provider.generate(SYSTEM_GROUNDING_PROMPT, user_prompt, **kwargs)
                 if not _has_answer_json(raw_output):
                     raise LLMUnavailableError("model did not return an answer object")
+            if mode == "llm":
+                from src.rag.formats import missing_structure
+                draft, draft_claims = parse_answer_payload(raw_output)
+                gap = missing_structure(query, draft) if draft_claims else None
+                if gap:
+                    # e.g. "The following points ..." with the table left out. Ask once more.
+                    again = self.provider.generate(
+                        SYSTEM_GROUNDING_PROMPT, f"{user_prompt}\n\nYour previous draft left out {gap}. "
+                        "Return the full JSON again with it inside \"answer\".", **kwargs)
+                    if _has_answer_json(again) and not missing_structure(query, parse_answer_payload(again)[0]):
+                        raw_output = again
+                    elif "table" in gap:
+                        from src.rag.formats import table_from_claims
+                        raw_output = json.dumps({
+                            "answer": f"{draft.strip()}\n\n{table_from_claims(draft_claims, evidence_map)}",
+                            "claims": [{"text": c.text, "evidence_ids": c.evidence_ids} for c in draft_claims]})
         except Exception as e:  # live LLM unavailable: answer extractively and say so
             error = f"{type(e).__name__}: {e}"[:300]
             mode = "fallback"
@@ -362,8 +529,9 @@ def parse_answer_payload(raw_output: str) -> Tuple[str, List[GroundedClaim]]:
         for s_idx, sent in enumerate(re.split(r"(?<=[.!?])\s+", answer_text), start=1):
             inline = re.findall(r"\[(E\d+)\]", sent)
             if inline:
-                claims.append(GroundedClaim(claim_id=f"claim_{s_idx}", text=re.sub(r"\s*\[E\d+\]", "", sent).strip(),
+                claims.append(GroundedClaim(claim_id=f"claim_{s_idx}", text=strip_evidence_ids(sent),
                                             evidence_ids=sorted({e.upper() for e in inline})))
 
-    answer_text = re.sub(r"\s*\[E\d+\]", "", answer_text or "").strip()
+    from src.rag.formats import repair_csv, unroll_steps
+    answer_text = unroll_steps(repair_csv(drop_empty_table_columns(strip_evidence_ids(answer_text or ""))))
     return answer_text, claims

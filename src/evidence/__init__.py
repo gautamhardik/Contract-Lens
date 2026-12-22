@@ -1,4 +1,4 @@
-"""ContractLens Evidence Layer Package (Phase 15).
+"""ContractLens Evidence Layer Package.
 
 Exports the deterministic evidence resolution and citation integrity components:
 - Models: ValidationStatus, EvidenceSpan, EvidenceCitation, EvidenceValidation, EvidenceBundle

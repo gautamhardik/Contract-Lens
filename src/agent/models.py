@@ -1,4 +1,4 @@
-"""Agent Data Models for ContractLens (Phase 18).
+"""Agent Data Models for ContractLens.
 
 Defines strongly-typed representations for:
 - ToolStatus: Execution outcome status for tool invocations.

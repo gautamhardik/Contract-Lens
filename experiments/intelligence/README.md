@@ -2,9 +2,9 @@
 
 **Evaluation Date**: 2026-09-19  
 **Deliverables Evaluated**:
-- Structured Intelligence Schema: [`src/models/intelligence.py`](file:///c:/Users/hiten/Downloads/ContractLens/src/models/intelligence.py)
-- Hybrid Extraction Engine: [`src/ingestion/extractor.py`](file:///c:/Users/hiten/Downloads/ContractLens/src/ingestion/extractor.py)
-- Benchmark JSON: [`experiments/intelligence/benchmark_results.json`](file:///c:/Users/hiten/Downloads/ContractLens/experiments/intelligence/benchmark_results.json)
+- Structured Intelligence Schema: [`src/models/intelligence.py`](../../src/models/intelligence.py)
+- Hybrid Extraction Engine: [`src/ingestion/extractor.py`](../../src/ingestion/extractor.py)
+- Benchmark JSON: [`experiments/intelligence/benchmark_results.json`](benchmark_results.json)
 
 ---
 
@@ -50,7 +50,7 @@ Phase 5 & 6 establishes the **structured contract-intelligence layer** built on 
 
 ## 4. Ground Truth Amendment Representation: `Access-E*TRADE`
 
-In the dedicated ground-truth test case ([`tests/test_intelligence_extraction.py`](file:///c:/Users/hiten/Downloads/ContractLens/tests/test_intelligence_extraction.py)), the extractor represented the 3 core modification actions declared in the amendment:
+In the dedicated ground-truth test case ([`tests/test_intelligence_extraction.py`](../../tests/test_intelligence_extraction.py)), the extractor represented the 3 core modification actions declared in the amendment:
 1. **Fact 1 (`DELETE_AND_REPLACE`)**: Deletes Section 1.2 (*Price*) and substitutes a revised pricing schedule.
 2. **Fact 2 (`ADD_COVERAGE`)**: Amends Section 15.4 by adding mandatory Errors & Omissions insurance coverage of $2,000,000.
 3. **Fact 3 (`CONFIRM_FULL_FORCE`)**: Confirms that unamended provisions of the base MSA remain in full force and effect.

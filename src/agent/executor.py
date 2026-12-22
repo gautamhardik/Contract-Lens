@@ -1,10 +1,10 @@
-"""Agent Executor and Multi-Step Orchestrator for ContractLens (Phase 18).
+"""Agent Executor and Multi-Step Orchestrator for ContractLens.
 
 Enforces execution invariants:
 1. MAX_STEPS = 6, MAX_TOOL_CALLS = 6, MAX_RETRIES = 1
 2. Provenance preservation: Every fact and evidence span is propagated to final verification
 3. No private chain-of-thought in AgentTrace: Records tool inputs, outputs, and status only
-4. Controlled grounding bridge: Synthesizes final answers exclusively through Phase 16 Grounded RAG
+4. Controlled grounding bridge: Synthesizes final answers exclusively through grounded answer generation
 """
 
 import time
@@ -60,6 +60,30 @@ def merge_grounding_spans(accumulated_spans: List[EvidenceSpan], passage_spans: 
     return merged
 
 
+def _merge_bundles(first: Optional[EvidenceBundle], second: EvidenceBundle) -> EvidenceBundle:
+    """Passages of two searches, taken in turn, so each contract compared keeps its best ones."""
+    if first is None or not first.retrieved_chunks:
+        return second
+    from itertools import chain, zip_longest
+    chunks, ids = [], set()
+    for c in chain.from_iterable(zip_longest(first.retrieved_chunks, second.retrieved_chunks)):
+        if c is not None and c.chunk_id not in ids:
+            ids.add(c.chunk_id)
+            chunks.append(c)
+    spans = {(sp.document_id, sp.block_id, (sp.metadata or {}).get("source_chunk_id")): sp
+             for sp in list(first.evidence_spans) + list(second.evidence_spans)}
+    return second.model_copy(update={"retrieved_chunks": chunks, "evidence_spans": list(spans.values()),
+                                     "total_spans": len(spans), "citations": list(first.citations) + list(second.citations)})
+
+
+def _found_an_answer(result: ToolResult) -> bool:
+    """True when the grounded answer says something the clauses at least partly support."""
+    out = result.output
+    return isinstance(out, GroundedAnswer) and not out.is_insufficient_evidence and out.grounding_status in (
+        ClaimVerificationStatus.SUPPORTED, ClaimVerificationStatus.PARTIALLY_SUPPORTED,
+        ClaimVerificationStatus.GENERAL_KNOWLEDGE)
+
+
 class AgentExecutor:
     """Safe, bounded tool execution engine for ContractLens."""
 
@@ -69,6 +93,62 @@ class AgentExecutor:
 
     def __init__(self, registry: ToolRegistry):
         self.registry = registry
+
+    def _second_look(self, query, plan_calls, first_bundle, ground_res, context, step_callback):
+        """Before saying one contract does not answer the question, search it once more
+        with the words contracts use for the subject, reading passages not seen yet.
+
+        Returns ((tool call, result), second grounded answer) or None when no second
+        look is due. The caller keeps the first answer unless the second one holds up."""
+        from src.env import env, env_float
+        from src.rag import resilience
+        from src.retrieval.clause_terms import second_search_query
+        if env("CONTRACTLENS_SECOND_LOOK", "on").lower() in ("off", "0", "false", "no"):
+            return None
+        first = ground_res.output if isinstance(ground_res.output, GroundedAnswer) else None
+        if first is None or first.answer_mode != "llm" or first_bundle is None or _found_an_answer(ground_res):
+            return None
+        searches = [c.arguments.get("filter_doc_ids") for c in plan_calls if c.tool_name == "search_contract_evidence"]
+        scope = searches[0] if len(searches) == 1 else None  # a comparison searched several contracts
+        left = resilience.remaining()
+        if not scope or len(scope) != 1 or resilience.cancelled() or (
+                left is not None and left < env_float("CONTRACTLENS_SECOND_LOOK_MIN_SECONDS", 35.0)):
+            return None
+        terms = second_search_query(query)
+        if not terms:
+            return None
+        if callable(step_callback):
+            try:
+                step_callback("search_contract_evidence", "Not found yet: searching the contract again with other wording")
+            except Exception:
+                pass
+        call = ToolCall(tool_name="search_contract_evidence", call_id="call_second_look",
+                        arguments={"query": terms, "top_k": 14, "filter_doc_ids": scope})
+        res = self.registry.execute_tool(call, context)
+        if not isinstance(res.output, EvidenceBundle):
+            return None
+        seen = {c.chunk_id for c in first_bundle.retrieved_chunks or []}
+        fresh = [c for c in res.output.retrieved_chunks if c.chunk_id not in seen][:6]
+        if not fresh:
+            return None
+        # New passages first, then the best of the first search: the answer may need both.
+        keep = fresh + list(first_bundle.retrieved_chunks or [])[:3]
+        ids = {c.chunk_id for c in keep}
+        spans = [sp for sp in list(res.output.evidence_spans) + list(first_bundle.evidence_spans)
+                 if (sp.metadata or {}).get("source_chunk_id") in ids]
+        unique = {((sp.metadata or {}).get("source_chunk_id"), sp.block_id): sp for sp in spans}
+        bundle = res.output.model_copy(update={
+            "query": query, "retrieved_chunks": keep, "evidence_spans": list(unique.values()),
+            "total_spans": len(unique)})
+        second = self.registry.execute_tool(ToolCall(
+            tool_name="build_grounded_answer", call_id="call_second_grounding",
+            arguments={"query": query, "evidence_bundle": bundle, "graph_results": []}), context)
+        try:
+            from src.api.observability import metrics
+            metrics.record_event("second_look_found" if _found_an_answer(second) else "second_look_nothing")
+        except Exception:
+            pass
+        return (call, res), second
 
     def execute_plan(
         self,
@@ -157,13 +237,14 @@ class AgentExecutor:
                     total_latency_ms=total_lat,
                     total_tool_calls=len(steps)
                 )
-                # Structured comparison built from extracted facts: it is only "supported"
-                # when it carries citations to the source clauses.
+                # Structured comparison built from extracted fields. Its cells point to
+                # source clauses but no cell was checked against them, so it is at most
+                # "partially supported", never "supported".
                 cmp_citations = list(res.citations or [])
                 return AgentResponse(
                     query=query,
                     answer=res.output["answer"],
-                    grounding_status=ClaimVerificationStatus.SUPPORTED if cmp_citations else ClaimVerificationStatus.UNSUPPORTED,
+                    grounding_status=ClaimVerificationStatus.PARTIALLY_SUPPORTED if cmp_citations else ClaimVerificationStatus.UNSUPPORTED,
                     citations=cmp_citations,
                     trace=trace,
                     is_insufficient_evidence=False,
@@ -174,7 +255,7 @@ class AgentExecutor:
 
             # Check specific tool outputs
             if isinstance(res.output, EvidenceBundle):
-                active_bundle = res.output
+                active_bundle = _merge_bundles(active_bundle, res.output)
                 accumulated_spans.extend(res.output.evidence_spans)
             elif isinstance(res.output, list) and res.output and isinstance(res.output[0], QueryResultItem):
                 graph_results.extend(res.output)
@@ -271,6 +352,13 @@ class AgentExecutor:
         )
         ground_res: ToolResult = self.registry.execute_tool(ground_call, context)
         steps.append(AgentStep(step_number=step_number, tool_call=ground_call, result=ground_res))
+        second = self._second_look(query, plan_calls, active_bundle, ground_res, context, step_callback)
+        if second is not None:
+            search_step, second_res = second
+            steps.append(AgentStep(step_number=step_number + 1, tool_call=search_step[0], result=search_step[1]))
+            if _found_an_answer(second_res):
+                ground_res = second_res
+                steps.append(AgentStep(step_number=step_number + 2, tool_call=ground_call, result=second_res))
 
         total_lat = (time.perf_counter() - start_exec) * 1000.0
 
@@ -317,10 +405,11 @@ class AgentExecutor:
                     # True only when a language model answered and every claim was checked
                     # against a cited clause. Clients should show anything else as unverified.
                     "verified": final_grounded.answer_mode == "llm"
-                                and final_grounded.grounding_status == ClaimVerificationStatus.SUPPORTED,
+                                and final_grounded.grounding_status == ClaimVerificationStatus.SUPPORTED
+                                and bool((ground_res.metadata or {}).get("meaning_checked")),
                     "answer_withheld": withheld,
                     "tool_failures": tool_failures,
-                    **{k: v for k, v in (ground_res.metadata or {}).items() if k in ("provider", "llm_error", "generation_latency_ms")},
+                    **{k: v for k, v in (ground_res.metadata or {}).items() if k in ("provider", "llm_error", "generation_latency_ms", "meaning_checked", "judge")},
                 }
             )
         else:

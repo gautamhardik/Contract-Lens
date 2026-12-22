@@ -1,4 +1,4 @@
-"""Deterministic Evidence Resolver and Bundler for ContractLens (Phase 15).
+"""Deterministic Evidence Resolver and Bundler for ContractLens.
 
 Implements EvidenceResolver:
 1. Resolves retrieved chunks against an in-memory CanonicalDocument repository.

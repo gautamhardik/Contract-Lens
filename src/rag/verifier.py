@@ -1,4 +1,4 @@
-"""Deterministic Claim and Evidence Verification Engine for ContractLens (Phase 16).
+"""Deterministic Claim and Evidence Verification Engine for ContractLens.
 
 Independently assesses factual claims against cited EvidenceSpan source text without trusting
 model-provided assertions.
@@ -38,7 +38,10 @@ _ROLE_WORDS = {"customer", "client", "buyer", "purchaser", "licensee", "lessee",
 _MUTUAL = re.compile(r"\b(either|each|both|neither|any)\s+part(y|ies)\b|\bthe\s+parties\b", re.IGNORECASE)
 _ACTOR_STOP = {"the", "this", "that", "such", "its", "his", "her", "their", "under", "agreement", "contract",
                "section", "upon", "after", "before", "within", "each", "all", "any", "which", "who", "and",
-               "inc", "llc", "corp", "corporation", "ltd", "limited", "party", "parties", "also", "only", "then"}
+               "inc", "llc", "corp", "corporation", "ltd", "limited", "party", "parties", "also", "only", "then",
+               # document-structure words: "Article 27 hereof" names no party
+               "article", "clause", "schedule", "exhibit", "annex", "appendix", "paragraph", "subsection",
+               "addendum", "amendment", "attachment", "term", "initial", "renewal"}
 _STEM_STOP = {"the", "and", "that", "this", "with", "for", "are", "was", "were", "been", "have", "has", "had",
               "shall", "must", "will", "may", "not", "any", "all", "such", "its", "from", "upon", "under"}
 _UNIT = r"(days?|business\s+days?|months?|years?|weeks?|hours?|%|percent)"
@@ -55,6 +58,57 @@ def _split_clause(sentence: str) -> Optional[Tuple[str, bool, str]]:
     negated = bool(_NEG_NEAR_MODAL.search(after[:12])) or bool(re.search(r"\bno\s+\w+\s*$", subject.strip().lower()))
     return subject, negated, after
 
+
+# A number, also as an ordinal ("the 1st of March" holds 1) or in a filled-in blank
+# ("(____30____) days": underscores count as separators, unlike in a \b boundary).
+# A comma joins digits only in groups of three: "2,000,000" is one number, "May 3,2006" is two.
+_NUMBER = re.compile(r"(?<![0-9A-Za-z])(\d+(?:,\d{3}(?!\d))*(?:\.\d+)?)(?:st|nd|rd|th)?(?![0-9A-Za-z])", re.IGNORECASE)
+# "Section 11(b)", "§ 4.2", "Article 7", "clause 3": a citation of where the text is, not
+# a fact the clause text has to contain (chunks often start below their heading).
+_SECTION_REF = re.compile(r"(?:\bsections?|\bsec\.|§+|\barticles?|\bclauses?|\bparagraphs?|\bschedules?|\bexhibits?|\bannex(?:es)?)"
+                          r"\s*\d+(?:\.\d+)*(?:\s*\([a-z0-9]+\))*", re.IGNORECASE)
+# A claim that only says what the contract does not state is a note, not a fact to check.
+_NOT_STATED = re.compile(r"\b(?:does|do|did)\s+not\s+(?:establish|state|specify|address|mention|say|set\s+out|provide\s+for)\b"
+                         r"|\bis\s+not\s+(?:stated|specified|addressed|established)\b|\bnot\s+established\b", re.IGNORECASE)
+_CLAUSE_BREAK = re.compile(r"[,;:(]|\b(?:that|which|provided|except|unless|and|or|but|whereas)\b", re.IGNORECASE)
+
+
+def _modal_clauses(sentence: str) -> List[Tuple[str, bool, str]]:
+    """Every (subject, negated, predicate) in a sentence, one per modal verb.
+
+    "X may not use the data ..., provided that X shall give notice ..." holds two
+    clauses with opposite polarity; reading only the first modal made the notice
+    duty look negated."""
+    found = list(_MODAL.finditer(sentence))
+    out: List[Tuple[str, bool, str]] = []
+    for idx, m in enumerate(found):
+        before = sentence[:m.start()]
+        cuts = list(_CLAUSE_BREAK.finditer(before))
+        subject = before[cuts[-1].end():] if cuts and idx > 0 else before
+        end = found[idx + 1].start() if idx + 1 < len(found) else len(sentence)
+        after = sentence[m.end():end]
+        negated = bool(_NEG_NEAR_MODAL.search(after[:12])) or bool(re.search(r"\bno\s+\w+\s*$", subject.strip().lower()))
+        out.append((subject, negated, after))
+    return out
+
+
+def without_gap_notes(claims: List[GroundedClaim]) -> List[GroundedClaim]:
+    """Leave out claims that only note what a contract does not say, when there are real
+    ones to check: an honest "no currency is stated" should not count against an answer."""
+    facts = [c for c in claims if not _NOT_STATED.search(c.text or "")]
+    return facts or claims
+
+
+def _plain_number(n: str) -> str:
+    n = n.replace(",", "")
+    return (n.rstrip("0").rstrip(".") if "." in n else n) or "0"
+
+
+_CONDITIONAL = re.compile(r"\b(?:without|unless|until|except)\b", re.IGNORECASE)
+_CONSENT = re.compile(r"\b(?:approv\w*|consent\w*|permission|agreement|authori[sz]\w*|notice|before|prior|only)\b", re.IGNORECASE)
+# Checks that compare wording, not facts: a reader can tell "shall not X without approval"
+# from a contradiction where word matching cannot.
+_WORDING_CHECKS = ("Polarity mismatch", "Party mismatch", "Modality mismatch")
 
 _NOT_ACTORS = {"january", "february", "march", "april", "may", "june", "july", "august", "september",
                "october", "november", "december", "effective", "upon", "if", "in", "notwithstanding",
@@ -102,7 +156,8 @@ def _quantities(text: str) -> Set[Tuple[str, str]]:
     """(number, unit) pairs such as ("30", 'day'), reading "thirty (30) days" and "thirty days".
     Numbers keep their decimals, so "1.5%" does not match "1%"."""
     from src.temporal.engine import words_to_int
-    low = (text or "").lower()
+    # Blanks filled in by hand in filed contracts: "(______30________) days" -> "(30) days"
+    low = re.sub(r"_+", " ", (text or "").lower())
     out: Set[Tuple[str, str]] = set()
 
     def unit_key(u: str) -> str:
@@ -132,6 +187,16 @@ class ClaimVerifier:
     MANDATORY_WORDS = {"shall", "must", "will", "required", "agrees to"}
     PERMISSIVE_WORDS = {"may", "permitted", "option", "discretion"}
 
+    @staticmethod
+    def _same_polarity_nearby(spans, stems, negated: bool, best: float) -> bool:
+        """Another clause describes the action almost as well and agrees with the claim."""
+        for sp in spans:
+            for sent in _sentences(sp.raw_text or sp.normalized_text or ""):
+                for _, neg, pred in _modal_clauses(sent):
+                    if neg == negated and len(stems & _stems(pred)) / len(stems) >= max(0.5, best * 0.85):
+                        return True
+        return False
+
     @classmethod
     def verify_claim(
         cls,
@@ -139,6 +204,18 @@ class ClaimVerifier:
         evidence_map: Dict[str, EvidenceSpan],
     ) -> VerificationResult:
         """Independently verify whether cited evidence supports a specific claim."""
+        if _NOT_STATED.search(claim.text or ""):
+            # e.g. "The contract does not establish whether Party A may assign it." Checked
+            # as a fact it looks like a contradiction of the clause it cites (it once hid a
+            # correct answer); it is reported as a gap instead.
+            return VerificationResult(
+                claim_id=claim.claim_id,
+                status=ClaimVerificationStatus.INSUFFICIENT_EVIDENCE,
+                evidence_ids=claim.evidence_ids,
+                is_supported=False,
+                reason="States what the contract does not establish; not a checkable fact.",
+                confidence=1.0,
+            )
         # Check 1: Did the claim cite any evidence?
         if not claim.evidence_ids:
             return VerificationResult(
@@ -198,11 +275,13 @@ class ClaimVerifier:
 
         # Check 4: Numeric / Term Alignment (e.g. Net 30 vs Net 60, days, currency)
         # Extract numbers from claim
-        claim_numbers = set(re.findall(r"\b\d+(?:,\d+)*(?:\.\d+)?\b", claim_text))
+        claim_numbers = set(_NUMBER.findall(_SECTION_REF.sub(" ", claim_text)))
         # If claim asserts specific numbers (like '60' or '30' or '2,000,000'), they must appear in evidence
         if claim_numbers:
-            evidence_numbers = set(re.findall(r"\b\d+(?:,\d+)*(?:\.\d+)?\b", combined_source_text))
-            unsupported_numbers = claim_numbers - evidence_numbers
+            evidence_numbers = set(_NUMBER.findall(combined_source_text))
+            # "$1,000.00", "$1000" and "$1000.00" are one amount
+            known = {_plain_number(n) for n in evidence_numbers}
+            unsupported_numbers = {n for n in claim_numbers if _plain_number(n) not in known}
             if unsupported_numbers:
                 return VerificationResult(
                     claim_id=claim.claim_id,
@@ -217,9 +296,11 @@ class ClaimVerifier:
         claim_has_may = bool(re.search(r"\bmay\b", claim_norm))
         claim_has_shall = bool(re.search(r"\b(shall|must|required)\b", claim_norm))
         ev_has_shall = bool(re.search(r"\b(shall|must|required)\b", combined_norm_text))
-        ev_has_may = bool(re.search(r"\bmay\b", combined_norm_text))
+        ev_has_may = bool(re.search(r"\bmay\b|\b(?:reserves?|has|have)\s+the\s+(?:right|option)\b|\bentitled\s+to\b"
+                                    r"|\bat\s+(?:its|their)\s+(?:sole\s+)?(?:option|discretion)\b", combined_norm_text))
 
-        if claim_has_may and not ev_has_may and ev_has_shall:
+        # "must keep records, which Acme may examine" states a duty as well: no downgrade.
+        if claim_has_may and not claim_has_shall and not ev_has_may and ev_has_shall:
             # Downgrading mandatory obligation to permissive
             return VerificationResult(
                 claim_id=claim.claim_id,
@@ -247,19 +328,21 @@ class ClaimVerifier:
         # Check 7: Who must do it, and whether they must or must not. Find the evidence
         # sentence describing the same action; a different actor (party swap) or the
         # opposite polarity contradicts the claim even when most words overlap.
-        claim_parts = _split_clause(claim_text)
+        # A claim with several duties ("must do A and must not do B") is compared by its
+        # first one, up to the next modal verb.
+        claim_parts = next(iter(_modal_clauses(claim_text)), None)
         if claim_parts:
             c_subj, c_neg, c_pred = claim_parts
             c_actors, c_pred_stems = _actors(c_subj, claim_text + " " + combined_source_text), _stems(c_pred)
             best = None
             for sp in spans:
                 for sent in _sentences(sp.raw_text or sp.normalized_text or ""):
-                    parts = _split_clause(sent)
-                    if not parts or not c_pred_stems:
+                    if not c_pred_stems:
                         continue
-                    overlap = len(c_pred_stems & _stems(parts[2])) / len(c_pred_stems)
-                    if overlap >= 0.5 and (best is None or overlap > best[0]):
-                        best = (overlap, parts, sent)
+                    for parts in _modal_clauses(sent):
+                        overlap = len(c_pred_stems & _stems(parts[2])) / len(c_pred_stems)
+                        if overlap >= 0.5 and (best is None or overlap > best[0]):
+                            best = (overlap, parts, sent)
             if best is not None:
                 e_subj, e_neg, _ = best[1]
                 e_actors = _actors(e_subj, combined_source_text + " " + claim_text)
@@ -273,7 +356,10 @@ class ClaimVerifier:
                         reason=f"Party mismatch: the claim assigns this to {sorted(c_actors)}, the clause to {sorted(e_actors)}.",
                         confidence=0.9,
                     )
-                if c_neg != e_neg:
+                # "must obtain approval before X" and "shall not X without approval" agree.
+                conditional = bool(_CONDITIONAL.search(best[1][2] if e_neg else c_pred)) and bool(
+                    _CONSENT.search(c_pred if e_neg else best[1][2]))
+                if c_neg != e_neg and not conditional and not cls._same_polarity_nearby(spans, c_pred_stems, c_neg, best[0]):
                     return VerificationResult(
                         claim_id=claim.claim_id,
                         status=ClaimVerificationStatus.CONTRADICTED,
@@ -367,6 +453,22 @@ class ClaimVerifier:
             )
 
     @classmethod
+    def _recite(cls, claim: GroundedClaim, evidence_map: Dict[str, EvidenceSpan]) -> Optional[VerificationResult]:
+        """The model sometimes states a fact correctly and cites the neighbouring passage.
+        When exactly the same checks pass in full against another passage it was given
+        from the same contract, the citation is corrected to that passage (the meaning
+        check then reads the claim next to it). Otherwise None: the claim stays rejected."""
+        docs = {evidence_map[e].document_id for e in claim.evidence_ids if e in evidence_map}
+        for eid, span in evidence_map.items():
+            if eid in claim.evidence_ids or span.document_id not in docs:
+                continue
+            res = cls.verify_claim(claim.model_copy(update={"evidence_ids": [eid]}), evidence_map)
+            if res.status == ClaimVerificationStatus.SUPPORTED:
+                claim.evidence_ids = [eid]
+                return res
+        return None
+
+    @classmethod
     def verify_all_claims(
         cls,
         claims: List[GroundedClaim],
@@ -374,75 +476,114 @@ class ClaimVerifier:
     ) -> VerificationReport:
         """Audit a complete list of claims and generate a comprehensive VerificationReport."""
         results: List[VerificationResult] = []
-        supported = 0
-        partially = 0
-        unsupported = 0
-        contradicted = 0
-        insufficient = 0
-
-        valid_citations_count = 0
-        total_citations_referenced = 0
-
         for claim in claims:
             res = cls.verify_claim(claim, evidence_map)
+            if res.status == ClaimVerificationStatus.UNSUPPORTED and claim.evidence_ids:
+                res = cls._recite(claim, evidence_map) or res
             results.append(res)
-
             # Update claim object with verification results
             claim.is_verified = res.is_supported
             claim.verification_status = res.status
             claim.verification_reason = res.reason
+        return summarize_results(claims, results, evidence_map)
 
-            if res.status == ClaimVerificationStatus.SUPPORTED:
-                supported += 1
-            elif res.status == ClaimVerificationStatus.PARTIALLY_SUPPORTED:
-                partially += 1
-            elif res.status == ClaimVerificationStatus.UNSUPPORTED:
-                unsupported += 1
-            elif res.status == ClaimVerificationStatus.CONTRADICTED:
-                contradicted += 1
-            elif res.status == ClaimVerificationStatus.INSUFFICIENT_EVIDENCE:
-                insufficient += 1
 
-            for eid in claim.evidence_ids:
-                total_citations_referenced += 1
-                if eid in evidence_map:
-                    valid_citations_count += 1
+def summarize_results(
+    claims: List[GroundedClaim],
+    results: List[VerificationResult],
+    evidence_map: Dict[str, EvidenceSpan],
+) -> VerificationReport:
+    """Count claim outcomes into a VerificationReport."""
+    counts = {status: 0 for status in ClaimVerificationStatus}
+    for res in results:
+        counts[res.status] = counts.get(res.status, 0) + 1
+    supported = counts[ClaimVerificationStatus.SUPPORTED]
+    partially = counts[ClaimVerificationStatus.PARTIALLY_SUPPORTED]
+    unsupported = counts[ClaimVerificationStatus.UNSUPPORTED]
+    contradicted = counts[ClaimVerificationStatus.CONTRADICTED]
+    insufficient = counts[ClaimVerificationStatus.INSUFFICIENT_EVIDENCE]
 
-        total = len(claims)
-        support_rate = (supported / total) if total > 0 else 1.0
-        unsupported_rate = (unsupported / total) if total > 0 else 0.0
-        contra_rate = (contradicted / total) if total > 0 else 0.0
-        citation_prec = (valid_citations_count / total_citations_referenced) if total_citations_referenced > 0 else 1.0
-        
-        # Citation recall: claims that cite at least 1 valid evidence / total claims
-        claims_with_valid_citations = sum(
-            1 for c in claims if any(eid in evidence_map for eid in c.evidence_ids)
-        )
-        citation_rec = (claims_with_valid_citations / total) if total > 0 else 1.0
+    total_citations_referenced = sum(len(c.evidence_ids) for c in claims)
+    valid_citations_count = sum(1 for c in claims for eid in c.evidence_ids if eid in evidence_map)
 
-        is_fully_grounded = total > 0 and supported == total
+    total = len(claims)
+    support_rate = (supported / total) if total > 0 else 1.0
+    unsupported_rate = (unsupported / total) if total > 0 else 0.0
+    contra_rate = (contradicted / total) if total > 0 else 0.0
+    citation_prec = (valid_citations_count / total_citations_referenced) if total_citations_referenced > 0 else 1.0
 
-        return VerificationReport(
-            total_claims=total,
-            supported_claims=supported,
-            partially_supported_claims=partially,
-            unsupported_claims=unsupported,
-            contradicted_claims=contradicted,
-            insufficient_evidence_claims=insufficient,
-            claim_support_rate=support_rate,
-            unsupported_claim_rate=unsupported_rate,
-            contradiction_rate=contra_rate,
-            citation_precision=citation_prec,
-            citation_recall=citation_rec,
-            is_fully_grounded=is_fully_grounded,
-            results=results,
-        )
+    # Citation recall: claims that cite at least 1 valid evidence / total claims
+    claims_with_valid_citations = sum(
+        1 for c in claims if any(eid in evidence_map for eid in c.evidence_ids)
+    )
+    citation_rec = (claims_with_valid_citations / total) if total > 0 else 1.0
+
+    return VerificationReport(
+        total_claims=total,
+        supported_claims=supported,
+        partially_supported_claims=partially,
+        unsupported_claims=unsupported,
+        contradicted_claims=contradicted,
+        insufficient_evidence_claims=insufficient,
+        claim_support_rate=support_rate,
+        unsupported_claim_rate=unsupported_rate,
+        contradiction_rate=contra_rate,
+        citation_precision=citation_prec,
+        citation_recall=citation_rec,
+        is_fully_grounded=total > 0 and supported == total,
+        results=results,
+    )
+
+
+def apply_judge(
+    claims: List[GroundedClaim],
+    report: VerificationReport,
+    verdicts: Dict[str, str],
+    reasons: Dict[str, str],
+    evidence_map: Dict[str, EvidenceSpan],
+) -> VerificationReport:
+    """Fold the meaning check (src/rag/judge.py) into the report. It can reject what the
+    deterministic checks accepted. The other way round it can only soften: when they
+    called a claim contradicted on wording alone and the meaning check read the clause
+    and found the claim supported, the claim counts as partly supported. The answer is
+    then shown as not fully verified instead of being hidden for one such line; it is
+    never marked verified. Wrong numbers and dates stay rejected."""
+    by_id = {c.claim_id: c for c in claims}
+    new_results: List[VerificationResult] = []
+    for res in report.results:
+        verdict = verdicts.get(res.claim_id)
+        accepted = res.status in (ClaimVerificationStatus.SUPPORTED, ClaimVerificationStatus.PARTIALLY_SUPPORTED)
+        if accepted and verdict in ("not_supported", "contradicted"):
+            status = (ClaimVerificationStatus.CONTRADICTED if verdict == "contradicted"
+                      else ClaimVerificationStatus.UNSUPPORTED)
+            why = reasons.get(res.claim_id) or "the cited clause does not say this"
+            res = res.model_copy(update={
+                "status": status, "is_supported": False, "resolved_citations": res.resolved_citations,
+                "reason": f"Meaning check: {why}",
+            })
+            claim = by_id.get(res.claim_id)
+            if claim is not None:
+                claim.is_verified = False
+                claim.verification_status = status
+                claim.verification_reason = res.reason
+        elif (res.status == ClaimVerificationStatus.CONTRADICTED and verdict == "supported"
+                and (res.reason or "").startswith(_WORDING_CHECKS)):
+            res = res.model_copy(update={"status": ClaimVerificationStatus.PARTIALLY_SUPPORTED,
+                                         "reason": f"{res.reason} The meaning check found it supported."})
+            claim = by_id.get(res.claim_id)
+            if claim is not None:
+                claim.verification_status = res.status
+                claim.verification_reason = res.reason
+        new_results.append(res)
+    return summarize_results(claims, new_results, evidence_map)
 
 
 REFUSAL_PHRASES = (
     "does not establish",
     "insufficient evidence",
     "no relevant contractual evidence",
+    # "No non-compete provision appears in the sections of this contract that were searched."
+    "sections of this contract that were searched",
 )
 
 
@@ -463,7 +604,15 @@ def decide_grounding_status(
     - Mixed -> PARTIALLY_SUPPORTED; any contradiction -> CONTRADICTED.
     """
     low = (answer_text or "").lower()
-    if not low.strip() or any(p in low for p in REFUSAL_PHRASES):
+    if not low.strip():
+        return ClaimVerificationStatus.INSUFFICIENT_EVIDENCE, True
+    # A refusal is an answer that opens with one, or that has nothing checked to
+    # offer. An answer that gives supported facts and then notes what the contract
+    # does not say ("Section 17.1 ... does not establish a notice period for the
+    # supplier") is judged on its claims.
+    opening = re.split(r"(?<=[.!?])\s|\n", low.strip(), maxsplit=1)[0]
+    if any(p in opening for p in REFUSAL_PHRASES) or (
+            any(p in low for p in REFUSAL_PHRASES) and report.supported_claims == 0):
         return ClaimVerificationStatus.INSUFFICIENT_EVIDENCE, True
     if report.total_claims == 0:
         if is_definition:

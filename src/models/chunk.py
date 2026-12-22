@@ -1,4 +1,4 @@
-"""Chunk Schema for ContractLens (Phase 11 & 12).
+"""Chunk Schema for ContractLens.
 
 Defines strongly-typed retrieval chunk representations that maintain immutable
 provenance pointers back to CanonicalDocument blocks, coordinates, pages, and sections.

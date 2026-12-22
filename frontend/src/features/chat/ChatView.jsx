@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
-import { Copy, Check } from 'lucide-react';
-import SuggestionChips from '../../components/chat/SuggestionChips';
+import { useEffect, useRef, useState } from 'react';
+import { motion } from 'motion/react';
+import { Copy, Check, Scale, Clock, ShieldAlert, GitCompareArrows, ShieldCheck, ShieldQuestion, CircleSlash, Quote, AlertTriangle, ArrowUpRight } from 'lucide-react';
 import Composer from '../../components/chat/Composer';
 import Citation from '../../components/evidence/Citation';
 import AgentStatus from '../../components/chat/AgentStatus';
@@ -8,7 +8,170 @@ import AgentTraceTimeline from '../../components/chat/AgentTraceTimeline';
 import EvidencePanel from '../../components/evidence/EvidencePanel';
 import AmendmentIntelligenceCard from '../../components/amendments/AmendmentIntelligenceCard';
 import ContractUploadZone from '../../components/chat/ContractUploadZone';
+import { EASE, prettyName, riseIn, spotlightMove, stagger } from '../../lib/ui';
 import { renderMarkdown } from './renderMarkdown';
+
+// `across` is asked when several contracts are loaded and none is selected: a table over all
+// of them. The plain wording is about one contract and would make the app pick one.
+const STARTERS = [
+  { icon: Scale, label: 'Overview', prompt: 'What is the contract about and what are its key terms?', across: 'Compare the type, parties and governing law across all contracts', hint: 'Parties, scope and structure' },
+  { icon: Clock, label: 'Payment and deadlines', prompt: 'What are the payment terms, billing terms, and key deadlines?', across: 'Compare payment terms and effective dates across all contracts', hint: 'Invoices, due dates, penalties' },
+  { icon: ShieldAlert, label: 'Risks', prompt: 'What operational risks, notice windows, and liabilities should I review?', across: 'Compare renewal and termination without cause across all contracts', hint: 'Renewals, notice windows, liability' },
+  { icon: GitCompareArrows, label: 'Amendments', prompt: 'What changed in the latest amendment or superseding agreement?', hint: 'Before and after, clause by clause' },
+];
+
+const FOLLOW_UPS = [
+  { label: 'Governing law', query: 'Which law governs this contract, and where are disputes heard?', across: 'Compare governing law across all contracts' },
+  { label: 'Renewal and notice', query: 'Does this contract renew, and how much notice stops it?', across: 'Compare renewal across all contracts' },
+  { label: 'Payment terms', query: 'What are the payment terms, late charges and invoice rules?', across: 'Compare payment terms across all contracts' },
+  { label: 'Termination rights', query: 'What are the termination rights, convenience clauses, and cure periods?', across: 'Compare termination without cause across all contracts' },
+];
+
+// Re-ask the last question in another form (the server pairs a short follow-up like
+// "Make that a table" with the previous question; no extra model call is made for it).
+const REFORMATS = [
+  { label: 'Table', query: 'Make that a table' },
+  { label: 'Summary', query: 'Summarize that' },
+  { label: 'Q&A', query: 'Turn that into a Q&A' },
+  { label: 'Plain English', query: 'Explain that in plain English' },
+  { label: 'Checklist', query: 'Turn that into a checklist' },
+  { label: 'Memo', query: 'Write that up as a legal memo' },
+  { label: 'Report', query: 'Write that up as a report' },
+  { label: 'Email', query: 'Draft that as an email' },
+];
+
+/**
+ * How far an answer can be trusted, in plain words.
+ * "Checked" appears only when the server confirms every statement was checked against
+ * the cited clauses. Quoted-only and table answers say what they are instead.
+ */
+function trustLabel(msg) {
+  if (!msg.grounding_status) return null;
+  const s = String(msg.grounding_status).toLowerCase();
+  if (s === 'stopped') return { tone: 'muted', icon: CircleSlash, label: 'Stopped' };
+  if (s === 'error') return { tone: 'danger', icon: AlertTriangle, label: 'Error' };
+  // Without a working language model the answer is a set of verbatim quotes: accurate
+  // quotes, but nothing checked that they answer the question.
+  const extractive = msg.answer_mode === 'fallback' || msg.answer_mode === 'offline';
+  if (extractive && (s === 'supported' || s === 'partially_supported')) {
+    return {
+      tone: 'warning', icon: Quote,
+      label: `Quoted from the contract · relevance not checked${msg.answer_mode === 'fallback' ? ' · language model offline' : ''}`,
+      title: msg.answer_mode === 'fallback'
+        ? 'The language model was unavailable; this answer quotes the contract text directly.'
+        : 'No language model is configured; this answer quotes the contract text directly.',
+    };
+  }
+  // Comparison tables are assembled from extracted fields; nothing in them was checked.
+  if (msg.answer_mode === 'structured') return { tone: 'warning', icon: ShieldQuestion, label: 'Built from extracted fields · not checked' };
+  if (s === 'supported' && msg.verified === true) return { tone: 'success', icon: ShieldCheck, label: 'Checked against the cited clauses' };
+  // Surface facts matched the clauses, but the meaning check could not run (model busy,
+  // time budget used up): say exactly that, not "checked".
+  if (s === 'supported' && msg.meaning_checked === false) {
+    return { tone: 'warning', icon: ShieldQuestion, label: 'Facts match the clauses · meaning not checked',
+      title: 'Names, numbers and negations were found in the cited clauses, but the second check of what the answer means could not run.' };
+  }
+  const map = {
+    supported: { tone: 'warning', icon: ShieldQuestion, label: 'Not checked' },
+    partially_supported: { tone: 'warning', icon: ShieldQuestion, label: 'Partly checked' },
+    insufficient_evidence: { tone: 'warning', icon: CircleSlash, label: 'Not found in the contracts' },
+    general_knowledge: { tone: 'warning', icon: ShieldQuestion, label: 'General definition, not from your contracts' },
+    unsupported: { tone: 'danger', icon: ShieldQuestion, label: 'Could not be confirmed' },
+    contradicted: { tone: 'danger', icon: AlertTriangle, label: 'Contradicted by the contract' },
+  };
+  return map[s] || { tone: 'muted', icon: ShieldQuestion, label: s.replaceAll('_', ' ') };
+}
+
+function AgentMessage({ msg, isLast, queryLoading, contracts, activeCitation, onCite, onAsk, oneContract }) {
+  const [copied, setCopied] = useState(false);
+  const trust = trustLabel(msg);
+  const TrustIcon = trust?.icon;
+  const streaming = Boolean(msg.pending);
+
+  const copy = () => {
+    if (!navigator.clipboard) return;
+    navigator.clipboard.writeText(msg.content);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1800);
+  };
+
+  return (
+    <motion.article className="msg msg--agent" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.45, ease: EASE }}>
+      <span className="msg__avatar brand__mark" aria-hidden="true" />
+      <div className="msg__main">
+        <header className="msg__head">
+          <span className="msg__name">ContractLens</span>
+          {msg.timestamp && <span className="msg__time">{msg.timestamp}</span>}
+          {trust && (
+            <span className={`trust trust--${trust.tone}`} title={trust.title}>
+              <TrustIcon size={12} /> {trust.label}
+            </span>
+          )}
+        </header>
+
+        <div className="prose" data-streaming={streaming}>
+          {renderMarkdown(msg.content)}
+          {streaming && <span className="caret" aria-hidden="true" />}
+        </div>
+
+        {msg.structured_diff && <AmendmentIntelligenceCard diffData={msg.structured_diff} />}
+
+        {msg.citations?.length > 0 && (
+          <div className="sources">
+            <span className="eyebrow">Sources · {msg.citations.length}</span>
+            <motion.div className="sources__list" variants={stagger(0.04)} initial="hidden" animate="show">
+              {msg.citations.map((cit, i) => (
+                <motion.span key={`${cit.block_id}-${i}`} variants={riseIn}>
+                  <Citation
+                    citation={cit}
+                    index={i}
+                    onClick={onCite}
+                    isActive={Boolean(activeCitation && activeCitation.block_id === cit.block_id)}
+                  />
+                </motion.span>
+              ))}
+            </motion.div>
+            {new Set(msg.citations.map((c) => c.document_id)).size > 1 && (
+              <span className="sources__docs muted">
+                from {[...new Set(msg.citations.map((c) => c.document_id))].map((id) => prettyName(contracts.find((c) => c.document_id === id)?.filename || id)).join(', ')}
+              </span>
+            )}
+          </div>
+        )}
+
+        {!streaming && msg.content && (
+          <footer className="msg__foot">
+            <button className="msg__action" onClick={copy} title="Copy the answer">
+              {copied ? <><Check size={13} /> Copied</> : <><Copy size={13} /> Copy</>}
+            </button>
+            <AgentTraceTimeline trace={msg.trace} />
+          </footer>
+        )}
+
+        {isLast && !queryLoading && !streaming && msg.citations?.length > 0 && (
+          <div className="followups followups--reformat" role="group" aria-label="Show this answer in another form">
+            <span className="followups__label">Reformat</span>
+            {REFORMATS.map((f) => (
+              <button key={f.label} className="followup followup--quiet" onClick={() => onAsk(f.query)}>
+                {f.label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {isLast && !queryLoading && !streaming && msg.grounding_status !== 'ERROR' && (
+          <div className="followups">
+            {FOLLOW_UPS.map((f) => (
+              <button key={f.label} className="followup" onClick={() => onAsk(oneContract ? f.query : f.across)}>
+                {f.label} <ArrowUpRight size={12} />
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </motion.article>
+  );
+}
 
 export default function ChatView({
   chatHistory,
@@ -18,356 +181,134 @@ export default function ChatView({
   agentActivityState,
   scopedContractIds,
   setScopedContractIds,
-  isContractPickerOpen,
-  setIsContractPickerOpen,
   contracts,
   onSendQuery,
+  onStopQuery,
   activeEvidenceCitation,
   setActiveEvidenceCitation,
   onOpenInViewer,
-  onDeleteContract,
   onUploadSuccess,
-  chatEndRef
+  canEdit = false,
 }) {
-  const [copiedMessageIdx, setCopiedMessageIdx] = useState(null);
+  const scrollRef = useRef(null);
+  const stickRef = useRef(true);
+  const empty = chatHistory.length === 0;
 
-  const handleCitationClick = (citation) => {
-    setActiveEvidenceCitation(citation);
+  // Follow new text only while the reader is already at the bottom.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (el && stickRef.current) el.scrollTo({ top: el.scrollHeight, behavior: queryLoading ? 'auto' : 'smooth' });
+  }, [chatHistory, agentActivityState, queryLoading]);
+
+  const oneContract = scopedContractIds.length === 1 || contracts.length === 1;
+  const toggleScope = (docId) => {
+    setScopedContractIds((prev) => (prev.includes(docId) ? prev.filter((id) => id !== docId) : [...prev, docId]));
   };
 
-  const toggleContractScope = (docId) => {
-    setScopedContractIds(prev =>
-      prev.includes(docId) ? prev.filter(id => id !== docId) : [...prev, docId]
-    );
-  };
+  const composer = (
+    <Composer
+      queryInput={queryInput}
+      setQueryInput={setQueryInput}
+      queryLoading={queryLoading}
+      scopedContractIds={scopedContractIds}
+      onToggleContractScope={toggleScope}
+      onClearScope={() => setScopedContractIds([])}
+      contracts={contracts}
+      onSend={onSendQuery}
+      onStop={onStopQuery}
+      autoFocus={empty}
+    />
+  );
+
+  const last = chatHistory[chatHistory.length - 1];
+  const showThinking = agentActivityState !== 'idle' && !(last?.role === 'agent' && last.content);
 
   return (
-    <div style={{ flex: 1, display: 'flex', position: 'relative', height: 'calc(100vh - 60px)', overflow: 'hidden' }}>
-      {/* Conversation Stream Column */}
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', height: '100%', position: 'relative', minWidth: 0 }}>
-        <div style={{ flex: 1, overflowY: 'auto', padding: '16px 24px 8px', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-          <div style={{ width: '100%', maxWidth: '780px' }}>
-            
-            {/* Hero Minimal Empty State */}
-            {chatHistory.length <= 1 && (
-              <div style={{ textAlign: 'center', padding: '16px 0 16px', animation: 'fadeInRise 0.5s ease-out' }}>
-                <div style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  padding: '4px 12px',
-                  borderRadius: '9999px',
-                  background: 'var(--accent-terracotta-dim)',
-                  border: '1px solid var(--accent-terracotta-border)',
-                  fontSize: '0.72rem',
-                  fontFamily: 'var(--font-mono)',
-                  color: 'var(--accent-terracotta)',
-                  marginBottom: '16px'
-                }}>
-                  ◈ SPATIAL CONTRACT INTELLIGENCE
-                </div>
-                <h1 className="editorial-title" style={{ fontSize: '2.4rem', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '12px', letterSpacing: '-0.03em', fontFamily: 'var(--font-sans)', lineHeight: 1.2 }}>
-                  Investigate your contracts.
-                </h1>
-                <p style={{ color: 'var(--text-secondary)', fontSize: '0.98rem', maxWidth: '560px', margin: '0 auto 20px', lineHeight: '1.65', fontFamily: 'var(--font-sans)' }}>
-                  Ask questions, compare agreement amendments, track counterparty obligations, and inspect exact physical PDF evidence.
-                </p>
-
-                <ContractUploadZone onUploadSuccess={onUploadSuccess} />
-
-                <SuggestionChips contractsCount={contracts.length} onSelectPrompt={(p) => onSendQuery(null, p)} />
-              </div>
-            )}
-
-            {/* Conversation Message Feed */}
-            {chatHistory.length > 1 && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '28px', paddingBottom: '24px' }}>
-                {chatHistory.map((msg, idx) => {
-                  if (msg.role === 'user') {
+    <div className="chat" data-evidence={Boolean(activeEvidenceCitation)}>
+      <div className="chat__column">
+        {empty ? (
+          <div className="chat__scroll">
+            <motion.div className="welcome" variants={stagger(0.08, 0.05)} initial="hidden" animate="show">
+              <motion.span className="orb orb--lg" variants={riseIn} aria-hidden="true" />
+              <motion.h2 className="welcome__title display" variants={riseIn}>
+                What do you want to <em className="gradient-text">know?</em>
+              </motion.h2>
+              <motion.p className="welcome__sub" variants={riseIn}>
+                {contracts.length > 0
+                  ? `${contracts.length} contract${contracts.length === 1 ? '' : 's'} loaded. Ask anything; every answer points to the clause it came from.`
+                  : 'Add a contract PDF to begin. Then ask anything; every answer points to the clause it came from.'}
+              </motion.p>
+              <motion.div className="welcome__composer" variants={riseIn}>{composer}</motion.div>
+              {contracts.length > 0 && (
+                <motion.div className="starters" variants={stagger(0.06)}>
+                  {STARTERS.map((s) => {
+                    const Icon = s.icon;
                     return (
-                      <div key={idx} style={{
-                        alignSelf: 'flex-end',
-                        maxWidth: '85%',
-                        background: 'var(--bg-surface-elevated)',
-                        border: '1px solid var(--border-medium)',
-                        borderRadius: '14px 14px 2px 14px',
-                        padding: '14px 18px',
-                        color: 'var(--text-primary)',
-                        fontSize: '0.94rem',
-                        lineHeight: '1.5',
-                        boxShadow: 'var(--shadow-ambient)'
-                      }}>
-                        {msg.scoped_contracts && msg.scoped_contracts.length > 0 && (
-                          <div style={{ display: 'flex', gap: '4px', marginBottom: '8px' }}>
-                            {msg.scoped_contracts.map(id => (
-                              <span key={id} style={{
-                                fontSize: '0.68rem',
-                                fontFamily: 'var(--font-mono)',
-                                background: 'var(--accent-terracotta-dim)',
-                                border: '1px solid var(--accent-terracotta-border)',
-                                padding: '1px 6px',
-                                borderRadius: '4px',
-                                color: 'var(--accent-terracotta)'
-                              }}>
-                                [{id}]
-                              </span>
-                            ))}
-                          </div>
-                        )}
-                        <div>{msg.content}</div>
-                        {msg.timestamp && (
-                          <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)', textAlign: 'right', marginTop: '6px' }}>
-                            {msg.timestamp}
-                          </div>
-                        )}
-                      </div>
+                      <motion.button key={s.label} className="starter card card--interactive spotlight" variants={riseIn} onMouseMove={spotlightMove} onClick={() => onSendQuery(null, (oneContract ? s.prompt : s.across || s.prompt))}>
+                        <span className="starter__icon"><Icon size={16} /></span>
+                        <span className="starter__label">{s.label}</span>
+                        <span className="starter__prompt">{(oneContract ? s.prompt : s.across || s.prompt)}</span>
+                        <span className="starter__hint">{s.hint}</span>
+                      </motion.button>
                     );
-                  }
-
-                  // Assistant Grounded Response (Claude-style literary prose flow)
-                  return (
-                    <div key={idx} style={{
-                      alignSelf: 'flex-start',
-                      width: '100%',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '12px'
-                    }}>
-                      {/* Assistant Header */}
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                          <div style={{
-                            width: '22px',
-                            height: '22px',
-                            borderRadius: '4px',
-                            background: 'var(--accent-terracotta)',
-                            color: '#ffffff',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            fontSize: '0.75rem',
-                            fontFamily: 'var(--font-sans)',
-                            fontWeight: 700
-                          }}>
-                            C
-                          </div>
-                          <span style={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--text-primary)' }}>
-                            ContractLens Intelligence
-                          </span>
-                        </div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                          <button
-                            onClick={() => {
-                              if (navigator.clipboard) {
-                                navigator.clipboard.writeText(msg.content);
-                                setCopiedMessageIdx(idx);
-                                setTimeout(() => setCopiedMessageIdx(null), 2000);
-                              }
-                            }}
-                            title="Copy answer to clipboard"
-                            style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: '4px',
-                              padding: '3px 8px',
-                              borderRadius: '6px',
-                              background: copiedMessageIdx === idx ? 'var(--signal-success-dim)' : 'var(--bg-surface)',
-                              border: `1px solid ${copiedMessageIdx === idx ? 'rgba(72, 187, 120, 0.3)' : 'var(--border-subtle)'}`,
-                              color: copiedMessageIdx === idx ? 'var(--signal-success)' : 'var(--text-secondary)',
-                              fontSize: '0.68rem',
-                              fontWeight: 500,
-                              cursor: 'pointer',
-                              transition: 'all var(--transition-fast)'
-                            }}
-                          >
-                            {copiedMessageIdx === idx ? (
-                              <>
-                                <Check size={12} color="var(--signal-success)" />
-                                <span>Copied</span>
-                              </>
-                            ) : (
-                              <>
-                                <Copy size={12} color="var(--text-secondary)" />
-                                <span>Copy</span>
-                              </>
-                            )}
-                          </button>
-                          {msg.grounding_status && (() => {
-                            const s = String(msg.grounding_status).toLowerCase();
-                            // Without a working language model the answer is a set of verbatim quotes.
-                            // They are accurate quotes, but nothing checked that they answer the question,
-                            // so they must not be shown as "verified".
-                            const extractive = msg.answer_mode === 'fallback' || msg.answer_mode === 'offline';
-                            const quotedOnly = extractive && (s === 'supported' || s === 'partially_supported');
-                            // Comparison tables are assembled from extracted fields; nothing in them was checked.
-                            const structured = msg.answer_mode === 'structured';
-                            // "Verified" only when the server says so (LLM answer, every claim checked).
-                            const verified = s === 'supported' && msg.verified === true;
-                            const tone = verified ? 'success'
-                              : (quotedOnly || structured || s === 'supported' || s === 'partially_supported' || s === 'general_knowledge' || s === 'insufficient_evidence') ? 'warning'
-                              : 'danger';
-                            const label = quotedOnly ? 'Quoted from contract · relevance not checked'
-                              : structured ? 'Built from extracted fields · not verified'
-                              : (s === 'supported' && !verified) ? 'Not verified'
-                              : {
-                              supported: 'Verified against cited clauses',
-                              partially_supported: 'Partly verified',
-                              insufficient_evidence: 'Not found in contracts',
-                              general_knowledge: 'General definition',
-                              unsupported: 'Not verified',
-                              contradicted: 'Contradicted by contract',
-                              error: 'Error',
-                            }[s] || s;
-                            return (
-                              <span title={msg.answer_mode === 'fallback' ? 'The language model was unavailable; this answer quotes the contract text directly.' : msg.answer_mode === 'offline' ? 'No language model is configured; this answer quotes the contract text directly.' : undefined} style={{
-                                fontSize: '0.68rem',
-                                fontFamily: 'var(--font-mono)',
-                                color: `var(--signal-${tone}, var(--text-secondary))`,
-                                background: `var(--signal-${tone}-dim, transparent)`,
-                                border: '1px solid currentColor',
-                                padding: '2px 8px',
-                                borderRadius: '9999px'
-                              }}>
-                                ◈ {label}{msg.answer_mode === 'fallback' ? ' · LLM offline' : ''}
-                              </span>
-                            );
-                          })()}
-                        </div>
-                      </div>
-
-                      {/* Response Text with Literary Spacing */}
-                      <div className="claude-prose" style={{
-                        padding: '4px 0',
-                        whiteSpace: 'pre-wrap'
-                      }}>
-                        {renderMarkdown(msg.content)}
-                      </div>
-
-                      {/* Tool-Level Activity Trace Disclosure Widget */}
-                      {msg.trace && msg.trace.steps && msg.trace.steps.length > 0 && (
-                        <AgentTraceTimeline trace={msg.trace} />
-                      )}
-
-                      {/* In-Conversation Structured Amendment Card */}
-                      {msg.structured_diff && (
-                        <AmendmentIntelligenceCard diffData={msg.structured_diff} />
-                      )}
-
-                      {/* Interactive Citations / Provenance Anchors */}
-                      {msg.citations && msg.citations.length > 0 && (
-                        <div style={{ marginTop: '8px', paddingTop: '10px', borderTop: '1px solid var(--border-subtle)' }}>
-                          <div style={{ fontSize: '0.72rem', fontFamily: 'var(--font-mono)', color: 'var(--text-muted)', marginBottom: '6px', textTransform: 'uppercase' }}>
-                            Cited Evidence ({msg.citations.length})
-                          </div>
-                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
-                            {msg.citations.map((cit, cIdx) => (
-                              <Citation
-                                key={cIdx}
-                                citation={cit}
-                                onClick={handleCitationClick}
-                                isActive={activeEvidenceCitation && activeEvidenceCitation.block_id === cit.block_id}
-                              />
-                            ))}
-                          </div>
-                        </div>
-                      )}
-
-                      {/* AXIOM-inspired Dynamic Contextual Follow-up Suggestions */}
-                      {idx === chatHistory.length - 1 && !queryLoading && (
-                        <div style={{
-                          marginTop: '12px',
-                          paddingTop: '10px',
-                          borderTop: '1px dashed var(--border-subtle)',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: '6px'
-                        }}>
-                          <div style={{
-                            fontSize: '0.68rem',
-                            fontFamily: 'var(--font-mono)',
-                            color: 'var(--text-muted)',
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '5px'
-                          }}>
-                            <span>🧭 INVESTIGATION FOLLOW-UPS</span>
-                          </div>
-                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                            {[
-                              { label: "Governing Law & Jurisdiction", query: "Which jurisdictions and governing laws are specified across these contracts?" },
-                              { label: "Operational Risks & Deadlines", query: "What operational risks, notice windows, and renewal obligations exist?" },
-                              { label: "Payment & Financial Terms", query: "Compare payment terms, fee schedules, and net days across the agreements." },
-                              { label: "Termination & Renewal Rights", query: "What are the termination rights, convenience clauses, and cure periods?" }
-                            ].map((sug, sIdx) => (
-                              <button
-                                key={sIdx}
-                                onClick={() => onSendQuery(null, sug.query)}
-                                style={{
-                                  padding: '5px 10px',
-                                  borderRadius: '16px',
-                                  background: 'var(--bg-surface-elevated)',
-                                  border: '1px solid var(--border-subtle)',
-                                  color: 'var(--text-secondary)',
-                                  fontSize: '0.72rem',
-                                  cursor: 'pointer',
-                                  transition: 'all var(--transition-fast)',
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  gap: '4px'
-                                }}
-                                onMouseEnter={e => {
-                                  e.currentTarget.style.borderColor = 'var(--accent-terracotta)';
-                                  e.currentTarget.style.color = 'var(--text-primary)';
-                                }}
-                                onMouseLeave={e => {
-                                  e.currentTarget.style.borderColor = 'var(--border-subtle)';
-                                  e.currentTarget.style.color = 'var(--text-secondary)';
-                                }}
-                              >
-                                <span>{sug.label}</span>
-                                <span style={{ opacity: 0.6 }}>→</span>
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-
-            {/* Real-Time Agent Thought Status Indicator */}
-            {agentActivityState !== 'idle' && (
-              <div style={{ display: 'flex', justifyContent: 'flex-start', margin: '12px 0' }}>
-                <AgentStatus state={agentActivityState} />
-              </div>
-            )}
-
-            <div ref={chatEndRef} />
+                  })}
+                </motion.div>
+              )}
+              {canEdit && (
+                <motion.div className="welcome__upload" variants={riseIn}>
+                  <ContractUploadZone onUploadSuccess={onUploadSuccess} variant={contracts.length > 0 ? 'compact' : 'full'} />
+                </motion.div>
+              )}
+            </motion.div>
           </div>
-        </div>
-
-        {/* Floating Composer Deck */}
-        <Composer
-          queryInput={queryInput}
-          setQueryInput={setQueryInput}
-          queryLoading={queryLoading}
-          scopedContractIds={scopedContractIds}
-          onToggleContractScope={toggleContractScope}
-          onClearScope={() => setScopedContractIds([])}
-          onSelectAllScope={() => setScopedContractIds([])}
-          isContractPickerOpen={isContractPickerOpen}
-          setIsContractPickerOpen={setIsContractPickerOpen}
-          contracts={contracts}
-          onSend={onSendQuery}
-          onDeleteContract={onDeleteContract}
-        />
+        ) : (
+          <>
+            <div
+              className="chat__scroll"
+              ref={scrollRef}
+              onScroll={(e) => {
+                const el = e.currentTarget;
+                stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+              }}
+            >
+              <div className="thread">
+                {chatHistory.map((msg, idx) => (msg.role === 'user' ? (
+                  <motion.div key={idx} className="msg msg--user" initial={{ opacity: 0, y: 12, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ duration: 0.35, ease: EASE }}>
+                    <div className="msg__bubble">
+                      {msg.scoped_contracts?.length > 0 && (
+                        <div className="msg__scope">
+                          {msg.scoped_contracts.map((id) => (
+                            <span key={id} className="badge badge--accent truncate">{prettyName(contracts.find((c) => c.document_id === id)?.filename || id)}</span>
+                          ))}
+                        </div>
+                      )}
+                      {msg.content}
+                    </div>
+                  </motion.div>
+                ) : (
+                  <AgentMessage
+                    key={idx}
+                    msg={msg}
+                    isLast={idx === chatHistory.length - 1}
+                    queryLoading={queryLoading}
+                    contracts={contracts}
+                    activeCitation={activeEvidenceCitation}
+                    onCite={setActiveEvidenceCitation}
+                    oneContract={oneContract}
+                    onAsk={(q) => onSendQuery(null, q)}
+                  />
+                )))}
+                {showThinking && <AgentStatus state={agentActivityState} />}
+              </div>
+            </div>
+            <div className="chat__dock">{composer}</div>
+          </>
+        )}
       </div>
 
-      {/* Spatial Sliding Evidence Panel */}
       <EvidencePanel
         citation={activeEvidenceCitation}
+        contracts={contracts}
         onClose={() => setActiveEvidenceCitation(null)}
         onOpenInViewer={onOpenInViewer}
       />

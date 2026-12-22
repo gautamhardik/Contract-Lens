@@ -1,4 +1,4 @@
-"""ContractLens Agent Package (Phase 18).
+"""ContractLens Agent Package.
 
 Exposes the core agent layer:
 - ContractAgent: The primary operational reasoning facade.

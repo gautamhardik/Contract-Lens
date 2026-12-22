@@ -107,3 +107,42 @@ def test_route_unanswerable_safety():
     """Test 8: Out-of-corpus queries route to UNANSWERABLE."""
     route, params = AgentRouter.route_query("Tell me something not contained in the contracts, like the CEO personal salary.")
     assert route == AgentRouteCategory.UNANSWERABLE
+
+
+def test_governing_law_across_contracts_uses_extracted_data():
+    from src.agent.models import AgentRouteCategory
+    route, params = AgentRouter.route_query("Which contracts are governed by New York law?")
+    assert route == AgentRouteCategory.DIRECT_GRAPH
+    assert params["query_type"] == "contracts_with_governing_law" and params["param"] == "New York"
+    route, params = AgentRouter.route_query("List all agreements and their governing law")
+    assert params.get("query_type") == "contracts_with_governing_law" and params["param"] is None
+    route, _ = AgentRouter.route_query("What law governs the payment schedule?")
+    assert route != AgentRouteCategory.DIRECT_GRAPH  # not a which-contracts question
+
+
+def test_which_contracts_term_questions_use_the_lookup_in_general_wording():
+    from src.agent.models import AgentRouteCategory
+    for q, qt in (("Which contracts have renewal provisions?", "contracts_with_renewal"),
+                  ("Which agreements renew automatically?", "contracts_with_renewal"),
+                  ("Which contracts have a termination notice of 30 days?", "contracts_with_termination_notice")):
+        route, params = AgentRouter.route_query(q)
+        assert route == AgentRouteCategory.DIRECT_GRAPH and params["query_type"] == qt, q
+
+
+def test_governing_law_of_one_contract_is_read_from_its_text():
+    from src.agent.router import AgentRouter
+    for q in ("In the agreement with Arconic Inc.: which law governs this agreement?",
+              "What law governs the Acme agreement?", "Which state's law governs this contract?"):
+        route, params = AgentRouter.route_query(q)
+        assert params.get("query_type") != "contracts_with_governing_law", q
+    route, params = AgentRouter.route_query("Which law governs each agreement?")
+    assert params.get("query_type") == "contracts_with_governing_law"
+
+
+def test_everyday_wording_of_fact_questions_adds_the_fact_lookup():
+    from src.agent.agent import add_fact_lookup
+    for q in ("Which law governs this agreement?", "When does this agreement take effect?",
+              "What is the date of this agreement?"):
+        calls = add_fact_lookup(q, [], {"document_id": "doc_01"})
+        assert calls and calls[0].tool_name == "get_contract_details", q
+    assert add_fact_lookup("Is liability capped under this agreement?", [], {"document_id": "doc_01"}) == []

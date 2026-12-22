@@ -1,4 +1,4 @@
-"""Deterministic Temporal Engine for ContractLens (Phase 8).
+"""Deterministic Temporal Engine for ContractLens.
 
 Parses contract temporal expressions, classifies them into explicit contractual timing
 types, normalizes relative offsets, models recurrence without infinite instantiation,

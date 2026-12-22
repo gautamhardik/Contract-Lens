@@ -1,360 +1,165 @@
-import React, { useRef, useEffect } from 'react';
-import { ArrowUp, Layers, X, ChevronDown, CheckSquare, Square, Trash2, Check } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import { ArrowUp, Square, Layers, X, Check, Search } from 'lucide-react';
+import { EASE, prettyName } from '../../lib/ui';
 
 /**
- * Composer: Claude-inspired spacious, calm input surface
- * Warm rounded card container with terracotta send button and scoped contract context pills.
+ * The question box: a growing textarea, the contract scope picker, and send / stop.
+ * An empty scope means "all contracts".
  */
 export default function Composer({
   queryInput,
   setQueryInput,
   onSend,
+  onStop,
   queryLoading,
   contracts = [],
   scopedContractIds = [],
   onToggleContractScope,
-  onSelectAllScope,
   onClearScope,
-  onDeleteContract,
-  isContractPickerOpen,
-  setIsContractPickerOpen
+  autoFocus = false,
 }) {
-  const dropdownRef = useRef(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [filter, setFilter] = useState('');
+  const rootRef = useRef(null);
+  const textRef = useRef(null);
+
+  // Grow with the text, up to a limit.
+  useEffect(() => {
+    const el = textRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 180)}px`;
+  }, [queryInput]);
 
   useEffect(() => {
-    if (!isContractPickerOpen) return;
-    const handleClickOutside = (e) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
-        setIsContractPickerOpen(false);
-      }
-    };
-    const handleEscape = (e) => {
-      if (e.key === 'Escape') setIsContractPickerOpen(false);
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    document.addEventListener('keydown', handleEscape);
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-      document.removeEventListener('keydown', handleEscape);
-    };
-  }, [isContractPickerOpen, setIsContractPickerOpen]);
+    if (autoFocus) textRef.current?.focus();
+  }, [autoFocus]);
 
-  const handleKeyDown = (e) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      onSend(e);
-    }
-  };
+  useEffect(() => {
+    if (!pickerOpen) return undefined;
+    const onDown = (e) => {
+      if (rootRef.current && !rootRef.current.contains(e.target)) setPickerOpen(false);
+    };
+    const onKey = (e) => {
+      if (e.key === 'Escape') setPickerOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [pickerOpen]);
+
+  const canSend = queryInput.trim().length > 0 && !queryLoading;
+  const scopeLabel = contracts.length === 0
+    ? 'No contracts yet'
+    : scopedContractIds.length === 0
+      ? `All ${contracts.length} contracts`
+      : `${scopedContractIds.length} of ${contracts.length}`;
+  const shown = contracts.filter((c) => !filter || c.filename.toLowerCase().includes(filter.toLowerCase()));
 
   return (
-    <div style={{
-      width: '100%',
-      maxWidth: '780px',
-      margin: '0 auto',
-      position: 'relative'
-    }}>
-      {/* Contract Scope Picker Dropdown */}
-      {isContractPickerOpen && (
-        <div 
-          ref={dropdownRef}
-          style={{
-          position: 'absolute',
-          bottom: '100%',
-          left: 0,
-          right: 0,
-          marginBottom: '10px',
-          background: 'var(--bg-surface-elevated)',
-          border: '1px solid var(--border-medium)',
-          borderRadius: '12px',
-          boxShadow: 'var(--shadow-floating)',
-          maxHeight: '260px',
-          overflowY: 'auto',
-          padding: '14px',
-          zIndex: 50
-        }}>
-          <div style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            marginBottom: '12px',
-            paddingBottom: '8px',
-            borderBottom: '1px solid var(--border-subtle)',
-            flexWrap: 'wrap',
-            gap: '8px'
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <span style={{ fontSize: '0.74rem', fontFamily: 'var(--font-mono)', fontWeight: 600, color: 'var(--text-primary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                Agreement Scope ({scopedContractIds.length === 0 ? `All ${contracts.length} Active` : `${scopedContractIds.length} of ${contracts.length} Selected`})
-              </span>
-            </div>
-
-            {/* Quick Bulk Actions */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <button
-                type="button"
-                onClick={() => {
-                  if (onClearScope) onClearScope();
-                }}
-                style={{
-                  background: 'transparent',
-                  border: '1px solid var(--border-subtle)',
-                  borderRadius: '4px',
-                  padding: '2px 8px',
-                  fontSize: '0.68rem',
-                  fontFamily: 'var(--font-mono)',
-                  color: scopedContractIds.length === 0 ? 'var(--accent-terracotta)' : 'var(--text-muted)',
-                  cursor: 'pointer'
-                }}
-              >
-                Select All
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  // Select none (or toggle)
-                  if (contracts.length > 0) {
-                    contracts.forEach(c => {
-                      if (scopedContractIds.includes(c.document_id)) {
-                        onToggleContractScope(c.document_id);
-                      }
-                    });
-                  }
-                }}
-                style={{
-                  background: 'transparent',
-                  border: '1px solid var(--border-subtle)',
-                  borderRadius: '4px',
-                  padding: '2px 8px',
-                  fontSize: '0.68rem',
-                  fontFamily: 'var(--font-mono)',
-                  color: 'var(--text-muted)',
-                  cursor: 'pointer'
-                }}
-              >
-                Clear Selection
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setIsContractPickerOpen(false)}
-                style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', marginLeft: '4px' }}
-                title="Close"
-              >
-                <X size={15} />
+    <div className="composer" ref={rootRef}>
+      <AnimatePresence>
+        {pickerOpen && (
+          <motion.div
+            className="scope glass"
+            initial={{ opacity: 0, y: 10, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 6, scale: 0.98 }}
+            transition={{ duration: 0.22, ease: EASE }}
+            role="dialog"
+            aria-label="Choose which contracts to search"
+          >
+            <div className="scope__head">
+              <div className="field">
+                <Search size={14} />
+                <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter contracts…" aria-label="Filter contracts" />
+              </div>
+              <button type="button" className="btn btn--ghost btn--sm" onClick={onClearScope} disabled={scopedContractIds.length === 0}>
+                Search all
               </button>
             </div>
-          </div>
+            <div className="scope__list">
+              {shown.map((c) => {
+                const selected = scopedContractIds.includes(c.document_id);
+                return (
+                  <button type="button" key={c.document_id} className="scope__item" data-selected={selected} onClick={() => onToggleContractScope(c.document_id)}>
+                    <span className="scope__check">{selected && <Check size={12} strokeWidth={3} />}</span>
+                    <span className="scope__name truncate">{prettyName(c.filename)}</span>
+                    <span className="scope__meta mono">{c.contract_type || 'Contract'}</span>
+                  </button>
+                );
+              })}
+              {shown.length === 0 && <p className="muted scope__empty">No contracts match.</p>}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: '8px' }}>
-            {contracts.map(c => {
-              const isSelected = scopedContractIds.includes(c.document_id);
-              return (
-                <div
-                  key={c.document_id}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    padding: '8px 12px',
-                    borderRadius: '8px',
-                    background: isSelected ? 'var(--accent-terracotta-dim)' : 'var(--bg-surface)',
-                    border: `1px solid ${isSelected ? 'var(--accent-terracotta-border)' : 'var(--border-subtle)'}`,
-                    transition: 'all var(--transition-fast)',
-                    gap: '8px'
-                  }}
-                >
-                  {/* Selectable Checkbox + Name Area */}
-                  <div
-                    onClick={() => onToggleContractScope(c.document_id)}
-                    style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0, flex: 1, cursor: 'pointer' }}
-                  >
-                    <div style={{ color: isSelected ? 'var(--accent-terracotta)' : 'var(--text-muted)', display: 'flex', flexShrink: 0 }}>
-                      {isSelected ? <CheckSquare size={16} /> : <Square size={16} />}
-                    </div>
-
-                    <div style={{ minWidth: 0 }}>
-                      <div style={{
-                        fontSize: '0.76rem',
-                        fontWeight: 500,
-                        color: isSelected ? 'var(--accent-terracotta)' : 'var(--text-primary)',
-                        whiteSpace: 'nowrap',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis'
-                      }}>
-                        {c.filename.replace('.pdf', '')}
-                      </div>
-                      <div style={{ fontSize: '0.66rem', fontFamily: 'var(--font-mono)', color: 'var(--text-muted)' }}>
-                        {c.document_id} • {c.contract_type || 'Contract'}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Individual Remove / Delete Button */}
-                  {onDeleteContract && (
-                    <button
-                      type="button"
-                      title="Remove contract from workspace"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onDeleteContract(c.document_id, e);
-                      }}
-                      style={{
-                        background: 'transparent',
-                        border: 'none',
-                        color: 'var(--text-muted)',
-                        cursor: 'pointer',
-                        padding: '4px',
-                        borderRadius: '4px',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        opacity: 0.65,
-                        transition: 'all 0.15s ease'
-                      }}
-                      onMouseEnter={e => {
-                        e.currentTarget.style.opacity = '1';
-                        e.currentTarget.style.color = 'var(--accent-ruby, #ef4444)';
-                        e.currentTarget.style.background = 'rgba(239, 68, 68, 0.1)';
-                      }}
-                      onMouseLeave={e => {
-                        e.currentTarget.style.opacity = '0.65';
-                        e.currentTarget.style.color = 'var(--text-muted)';
-                        e.currentTarget.style.background = 'transparent';
-                      }}
-                    >
-                      <Trash2 size={13} />
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* Main Composer Box */}
       <form
-        onSubmit={onSend}
-        style={{
-          background: 'var(--bg-surface)',
-          border: '1px solid var(--border-medium)',
-          borderRadius: '16px',
-          boxShadow: 'var(--shadow-elevated)',
-          padding: '12px 16px',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '10px',
-          transition: 'all var(--transition-fast)'
+        className="composer__box"
+        data-loading={queryLoading}
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (canSend) onSend(e);
         }}
       >
-        {/* Active Context Tokens Bar */}
-        <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '6px' }}>
+        <textarea
+          ref={textRef}
+          rows={1}
+          value={queryInput}
+          onChange={(e) => setQueryInput(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+              e.preventDefault();
+              if (canSend) onSend(e);
+            }
+          }}
+          placeholder={contracts.length === 0 ? 'Add a contract, then ask about it…' : 'Ask about payment terms, notice periods, what changed…'}
+          aria-label="Your question"
+          maxLength={2000}
+        />
+        <div className="composer__row">
           <button
             type="button"
+            className="composer__scope"
             data-testid="scope-picker-toggle-btn"
-            onClick={() => setIsContractPickerOpen(!isContractPickerOpen)}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '6px',
-              padding: '4px 10px',
-              borderRadius: '8px',
-              background: 'var(--bg-surface-elevated)',
-              border: '1px solid var(--border-subtle)',
-              color: 'var(--text-secondary)',
-              fontSize: '0.75rem',
-              cursor: 'pointer',
-              transition: 'all var(--transition-fast)'
-            }}
+            data-active={scopedContractIds.length > 0}
+            onClick={() => setPickerOpen(!pickerOpen)}
+            aria-expanded={pickerOpen}
+            disabled={contracts.length === 0}
           >
-            <Layers size={12} color="var(--accent-terracotta)" />
-            <span>Scope ({scopedContractIds.length === 0 ? (contracts.length === 0 ? 'No Contracts' : `All ${contracts.length}`) : scopedContractIds.length})</span>
-            <ChevronDown size={12} />
+            <Layers size={14} />
+            <span>{scopeLabel}</span>
           </button>
 
-          {scopedContractIds.map(id => {
-            const contract = contracts.find(c => c.document_id === id);
-            const label = contract ? contract.filename.replace('.pdf', '') : id;
-            return (
-              <span
-                key={id}
-                data-testid="scoped-token-pill"
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '5px',
-                  padding: '3px 10px',
-                  borderRadius: '8px',
-                  background: 'var(--accent-terracotta-dim)',
-                  border: '1px solid var(--accent-terracotta-border)',
-                  color: 'var(--text-primary)',
-                  fontSize: '0.74rem',
-                  fontFamily: 'var(--font-mono)'
-                }}
-              >
-                <span>{label}</span>
-                <button
-                  type="button"
-                  onClick={() => onToggleContractScope(id)}
-                  style={{
-                    background: 'transparent',
-                    border: 'none',
-                    color: 'var(--accent-terracotta)',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    padding: 0
-                  }}
-                >
-                  <X size={11} />
-                </button>
-              </span>
-            );
-          })}
-        </div>
+          <div className="composer__tokens">
+            {scopedContractIds.slice(0, 3).map((id) => {
+              const contract = contracts.find((c) => c.document_id === id);
+              return (
+                <span key={id} className="composer__token" data-testid="scoped-token-pill">
+                  <span className="truncate">{contract ? prettyName(contract.filename) : id}</span>
+                  <button type="button" onClick={() => onToggleContractScope(id)} aria-label={`Remove ${contract?.filename || id} from scope`}><X size={11} /></button>
+                </span>
+              );
+            })}
+            {scopedContractIds.length > 3 && <span className="composer__token">+{scopedContractIds.length - 3}</span>}
+          </div>
 
-        {/* Text Input Row */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-          <input
-            type="text"
-            placeholder="Reply to ContractLens or ask about contractual obligations..."
-            value={queryInput}
-            onChange={e => setQueryInput(e.target.value)}
-            onKeyDown={handleKeyDown}
-            disabled={queryLoading}
-            style={{
-              flex: 1,
-              background: 'transparent',
-              border: 'none',
-              color: 'var(--text-primary)',
-              fontSize: '0.94rem',
-              outline: 'none',
-              fontFamily: 'inherit',
-              padding: '6px 0'
-            }}
-          />
+          <span className="composer__hint"><span className="kbd">Enter</span> to send</span>
 
-          <button
-            type="submit"
-            data-testid="submit-query-button"
-            disabled={queryLoading || !queryInput.trim()}
-            style={{
-              width: '34px',
-              height: '34px',
-              borderRadius: '8px',
-              background: queryInput.trim() && !queryLoading ? 'var(--accent-terracotta)' : 'var(--bg-surface-elevated)',
-              border: '1px solid transparent',
-              color: queryInput.trim() && !queryLoading ? '#ffffff' : 'var(--text-muted)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              cursor: queryInput.trim() && !queryLoading ? 'pointer' : 'default',
-              transition: 'all var(--transition-fast)'
-            }}
-            title="Send query"
-          >
-            <ArrowUp size={16} />
-          </button>
+          {queryLoading ? (
+            <button type="button" className="composer__send" data-stop="true" onClick={onStop} title="Stop" aria-label="Stop answering" data-testid="stop-query-button">
+              <Square size={13} fill="currentColor" />
+            </button>
+          ) : (
+            <button type="submit" className="composer__send" disabled={!canSend} title="Send" aria-label="Send question" data-testid="submit-query-button">
+              <ArrowUp size={17} strokeWidth={2.4} />
+            </button>
+          )}
         </div>
       </form>
     </div>

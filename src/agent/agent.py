@@ -1,4 +1,4 @@
-"""Top-Level ContractLens Agent Facade (Phase 18).
+"""Top-Level ContractLens Agent Facade.
 
 Provides:
 - ContractAgent: The primary agent entry point orchestrating routing, planning, and execution.
@@ -41,8 +41,8 @@ SINGLE_CONTRACT_ROUTES = {
 }
 
 _FACT_PATTERNS = (
-    r"governing law|laws? of (?:the )?state|which state|jurisdiction",
-    r"effective date|dated as of|commence|start date",
+    r"governing law|\bgovern(?:s|ed)\b|laws? of (?:the )?state|which state|jurisdiction|choice of law",
+    r"effective date|dated as of|commence|start date|take[sn]? effect|\bdate of (?:this|the) (?:agreement|contract)",
     r"expir|initial term|terminat\w* date|end date|renew",
     r"\bparties\b|\bparty\b|who (?:is|are) the|entities|counterpart",
     r"payment terms?|\bnet\s*\d+|invoice|payable",
@@ -89,11 +89,31 @@ def add_fact_lookup(query, plan_calls, route_params):
     if route_params.get("scope_is_candidate_set"):
         scope = []  # several possible contracts: there is no single one to look facts up in
     doc_id = route_params.get("document_id") or (scope[0] if len(scope) >= 1 else None)
-    if not doc_id or not any(_re.search(p, query.lower()) for p in _FACT_PATTERNS + (ROLE_ASSERTION,)):
+    from src.rag.formats import wants_contract_facts
+    if not doc_id or not (any(_re.search(p, query.lower()) for p in _FACT_PATTERNS + (ROLE_ASSERTION,))
+                          or wants_contract_facts(query)):
         return plan_calls
     if any(c.tool_name == "get_contract_details" for c in plan_calls):
         return plan_calls
     return [ToolCall(tool_name="get_contract_details", arguments={"document_id": doc_id}, call_id="call_fact_lookup")] + list(plan_calls)
+
+
+def plan_comparison(query, document_ids, catalog):
+    """Two or three contracts (selected, or named in the question): read the matching
+    clauses of each, so the answer compares what they say. More, or none named: a table
+    of the extracted fields, one row per contract."""
+    from src.agent.models import ToolCall
+    from src.catalog.doc_resolver import named_documents
+    ids = list(document_ids or []) if document_ids and len(document_ids) > 1 else named_documents(query, catalog)
+    if 2 <= len(ids) <= 3:
+        calls = []
+        for i, did in enumerate(ids, 1):
+            calls.append(ToolCall(tool_name="get_contract_details", arguments={"document_id": did}, call_id=f"call_cmp_details_{i}"))
+            calls.append(ToolCall(tool_name="search_contract_evidence", call_id=f"call_cmp_search_{i}",
+                                  arguments={"query": query, "top_k": 10 // len(ids), "filter_doc_ids": [did]}))
+        return calls
+    return [ToolCall(tool_name="compare_documents", call_id="call_compare_1",
+                     arguments={"document_ids": ids if len(ids) > 3 else [], "question": query})]
 
 
 class ContractAgent:
@@ -209,6 +229,11 @@ class ContractAgent:
         # 3. Plan Tool Invocations
         plan_calls = self.planner.plan(query, route, route_params)
         plan_calls = add_fact_lookup(query, plan_calls, route_params)
+        if route == AgentRouteCategory.COMPARISON_QUERY:
+            plan_calls = plan_comparison(query, document_ids, catalog)
+            comparing = True
+        else:
+            comparing = False
         # Structured tools (obligations, timeline, amendments) only cover what the
         # extractors recognised; always add a clause search scoped to the same
         # contract(s) so the answer can cite the actual text.
@@ -224,10 +249,16 @@ class ContractAgent:
         # selection), never by the planner: an LLM-chosen filter is a guess, and a wrong
         # one hides the clause that answers the question.
         for call in plan_calls:
-            if call.tool_name == "search_contract_evidence":
+            if call.tool_name == "search_contract_evidence" and not comparing:
                 resolved = route_params.get("filter_doc_ids") or (
                     [route_params["document_id"]] if route_params.get("document_id") else None)
                 call.arguments["filter_doc_ids"] = resolved
+                # One contract: read a little deeper into it. On unseen CUAD contracts the
+                # clause that answered a declined question often ranked 7th-8th (2026-12-22).
+                if resolved and len(resolved) == 1:
+                    from src.env import env_int as _env_int
+                    call.arguments["top_k"] = max(int(call.arguments.get("top_k") or 0),
+                                                  _env_int("CONTRACTLENS_SCOPED_TOP_K", 8))
 
         # This turn's catalog goes into a per-request copy of the context: the agent is
         # shared by concurrent requests, and writing it onto self.context let one

@@ -220,9 +220,12 @@ def purge_derived_data(path: Path, document: Optional[CanonicalDocument] = None,
         return
     try:
         from src.retrieval.chunking import SectionAwareChunker
+        from src.retrieval.local_dense import LocalEmbeddingRetriever
         from src.retrieval.neural_dense import NvidiaEmbeddingRetriever
         texts = [c.text for c in SectionAwareChunker().chunk(document)]
-        NvidiaEmbeddingRetriever(api_key="-").forget(texts, keep_texts=keep_texts)
+        # Vectors are cached per model: remove them for every backend that may hold some.
+        for retriever in (NvidiaEmbeddingRetriever(api_key="-"), LocalEmbeddingRetriever()):
+            retriever.forget(texts, keep_texts=keep_texts)
     except Exception as exc:
         logger.warning("Could not remove embeddings for %s: %s", path.name, exc)
 

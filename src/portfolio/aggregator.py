@@ -75,6 +75,7 @@ class PortfolioAggregator:
         governing_laws: Dict[str, int] = {}
         payment_terms: Dict[str, int] = {}
         party_contracts: Dict[str, List[str]] = {}
+        party_names: Dict[str, str] = {}
 
         contracts_metadata: List[Dict[str, Any]] = []
 
@@ -103,6 +104,9 @@ class PortfolioAggregator:
                 for p in intel.parties:
                     p_name = p.name.strip()
                     parties_list.append(p_name)
+                    # "ACME, INC." and "Acme, Inc" are one counterparty, listed under the first spelling
+                    key = "".join(ch for ch in p_name.lower() if ch.isalnum())
+                    p_name = party_names.setdefault(key, p_name)
                     if p_name not in party_contracts:
                         party_contracts[p_name] = []
                     party_contracts[p_name].append(did)

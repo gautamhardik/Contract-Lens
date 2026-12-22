@@ -1,4 +1,4 @@
-"""Amendment Intelligence Engine for ContractLens (Phase 21).
+"""Amendment Intelligence Engine for ContractLens.
 
 Resolves parent-amendment pairs, aligns sections, structures before/after facts,
 classifies contractual deltas, models full-force preservation clauses,

@@ -14,7 +14,9 @@ os.environ["CONTRACTLENS_UPLOADS_DIR"] = os.path.join(_TMP, "uploads")
 os.environ.setdefault("CONTRACTLENS_CACHE_DIR", os.path.join("Data", "cache"))
 os.environ["LLM_PROVIDER"] = "none"
 os.environ["NVIDIA_API_KEY"] = ""
+os.environ["OPENROUTER_API_KEY"] = ""
 os.environ["CONTRACTLENS_DENSE"] = "lsa"
+os.environ["CONTRACTLENS_ANSWER_CACHE"] = "off"  # tests never read or write saved answers
 os.environ["CONTRACTLENS_ANON_ROLE"] = "admin"
 os.environ.pop("CONTRACTLENS_API_KEYS", None)
 os.environ.pop("CONTRACTLENS_API_KEY", None)

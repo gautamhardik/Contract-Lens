@@ -50,9 +50,12 @@ service used here has a free plan; none needs a payment card for this setup.
    | `VITE_MAX_UPLOAD_MB` | `4` |
    | `NVIDIA_API_KEY` | optional, free key from build.nvidia.com |
    | `OCR_SPACE_API_KEY` | optional, free key from ocr.space/ocrapi |
+   | `OPENROUTER_API_KEY` | optional, free key from openrouter.ai; backup chat model when NVIDIA fails (50 free requests a day) |
    | `LLM_PROVIDER` | `none` if you leave `NVIDIA_API_KEY` empty |
 
-   Generate a key with `python -c "import secrets; print(secrets.token_urlsafe(32))"`.
+   Optional limits for the public demo (defaults shown): `CONTRACTLENS_QUERY_RATE_LIMIT` 6 questions per visitor per minute, `CONTRACTLENS_QUERY_DAILY_LIMIT` 100 per visitor per day, `CONTRACTLENS_QUERY_GLOBAL_DAILY_LIMIT` 1500 for the whole site per day. Counters live in Neon (`cl_rate`), so they hold across serverless instances.
+
+   Generate a key with `python -c "import secrets; print(secrets.token_urlsafe(32))"`. To add or remove contracts on the deployed site, click the key button in the app's sidebar and paste this admin key; it is kept for that browser tab only.
 6. **Deploy** (Deployments → Redeploy, or push a commit).
 7. **Load the sample contracts** from your machine (needs the Vercel CLI, free):
 

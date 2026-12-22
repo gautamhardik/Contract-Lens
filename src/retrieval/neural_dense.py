@@ -11,13 +11,14 @@ Environment:
 
 from __future__ import annotations
 
+import re
 import hashlib
 import threading
 import json
 import logging
 import os
 
-from src.env import env
+from src.env import env, env_int
 import time
 import urllib.error
 import urllib.request
@@ -35,8 +36,24 @@ DEFAULT_EMBED_MODEL = "nvidia/nemotron-3.5-embed-1b"
 ENDPOINT = "https://integrate.api.nvidia.com/v1/embeddings"
 
 
+def _is_outage(detail: str) -> bool:
+    """NVIDIA's hosted functions report their own outages as HTTP 400 ("DEGRADED function
+    cannot be invoked"). Such a 400 is an outage, not a refusal of this input."""
+    low = (detail or "").lower()
+    return any(k in low for k in ("degraded", "cannot be invoked", "not available", "unavailable",
+                                  "no instances", "timed out", "overloaded", "try again"))
+
+
 class EmbeddingUnavailableError(RuntimeError):
-    pass
+    """The embeddings endpoint gave no vector.
+
+    `transient` is True for outages, timeouts and rate limits (worth trying again later)
+    and False when the endpoint refused this particular input.
+    """
+
+    def __init__(self, message: str = "", transient: bool = False):
+        super().__init__(message)
+        self.transient = transient
 
 
 def embedding_key(text: str, model: Optional[str] = None) -> str:
@@ -84,17 +101,39 @@ class NvidiaEmbeddingRetriever(BaseDenseRetriever):
             ENDPOINT, data=json.dumps(payload).encode("utf-8"), method="POST",
             headers={"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"},
         )
-        t0 = time.perf_counter()
-        try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
-        except urllib.error.HTTPError as e:
-            self._metric(f"http_{e.code}", time.perf_counter() - t0)
-            detail = e.read().decode("utf-8", errors="ignore")[:200]
-            raise EmbeddingUnavailableError(f"HTTP {e.code}: {detail}") from e
-        except Exception as e:
-            self._metric("error", time.perf_counter() - t0)
-            raise EmbeddingUnavailableError(f"{type(e).__name__}: {e}") from e
+        from src.rag import resilience
+        attempts = max(1, env_int("NVIDIA_MAX_ATTEMPTS", 3))
+        data = None
+        for attempt in range(1, attempts + 1):
+            try:
+                resilience.embedding_breaker.before_call()
+                timeout = resilience.call_timeout(self.timeout)
+            except (resilience.CircuitOpenError, resilience.DeadlineExceeded) as e:
+                self._metric("skipped", 0.0)
+                raise EmbeddingUnavailableError(str(e)) from e
+            t0 = time.perf_counter()
+            retry_after = None
+            try:
+                with urllib.request.urlopen(req, timeout=timeout) as resp:
+                    data = json.loads(resp.read().decode("utf-8"))
+                resilience.embedding_breaker.record_success()
+                break
+            except urllib.error.HTTPError as e:
+                self._metric(f"http_{e.code}", time.perf_counter() - t0)
+                detail = e.read().decode("utf-8", errors="ignore")[:200]
+                if e.code not in resilience.RETRYABLE_STATUS and not _is_outage(detail):
+                    # The endpoint answered but refused this input (for example a passage
+                    # it cannot embed): not a sign that the service is down.
+                    raise EmbeddingUnavailableError(f"HTTP {e.code}: {detail}") from e
+                resilience.embedding_breaker.record_failure()
+                error = EmbeddingUnavailableError(f"HTTP {e.code}: {detail}", transient=True)
+                retry_after = resilience.parse_retry_after(e.headers.get("Retry-After") if e.headers else None)
+            except Exception as e:
+                self._metric("error", time.perf_counter() - t0)
+                resilience.embedding_breaker.record_failure()
+                error = EmbeddingUnavailableError(f"{type(e).__name__}: {e}", transient=True)
+            if attempt == attempts or not resilience.sleep_within_budget(resilience.backoff_delay(attempt, retry_after)):
+                raise error
         self._metric("ok", time.perf_counter() - t0)
         vecs = [d["embedding"] for d in sorted(data["data"], key=lambda d: d.get("index", 0))]
         arr = np.asarray(vecs, dtype=np.float32)
@@ -111,7 +150,7 @@ class NvidiaEmbeddingRetriever(BaseDenseRetriever):
 
     # --- cache -------------------------------------------------------------
     def _cache_file(self) -> Path:
-        safe = self.model.replace("/", "_")
+        safe = re.sub(r"[^A-Za-z0-9._-]", "_", self.model)  # "engine:org/model" -> a valid filename
         return self.cache_dir / f"embeddings_{safe}.npz"
 
     def _key(self, text: str) -> str:
@@ -221,13 +260,29 @@ class NvidiaEmbeddingRetriever(BaseDenseRetriever):
                         cache[keys[i]] = v
                         fresh.add(keys[i])
                 except EmbeddingUnavailableError as e:
-                    if "422" not in str(e) and "400" not in str(e):
-                        raise  # network / auth problem: let the caller fall back to LSA
+                    if e.transient or ("422" not in str(e) and "400" not in str(e)):
+                        self._save_cache(cache, fresh)  # keep what was embedded so far
+                        raise  # outage / auth problem: let the caller fall back to LSA
                     # One input was refused (the provider's content filter flags some
                     # ordinary legal clauses). Embed the batch one by one instead.
+                    refused = []
                     for i in idxs:
-                        cache[keys[i]] = self._embed_one_tolerant(new_chunks[i])
+                        vec = self._embed_one_tolerant(new_chunks[i])
+                        cache[keys[i]] = vec
                         fresh.add(keys[i])
+                        if not np.any(vec):
+                            refused.append(keys[i])
+                    # A content filter refuses the odd passage, never most of a batch. If
+                    # most were "refused", the service is failing: keep nothing for them,
+                    # so they are embedded again once it recovers.
+                    if len(idxs) >= 4 and len(refused) > len(idxs) // 2:
+                        for k in refused:
+                            cache.pop(k, None)
+                            fresh.discard(k)
+                        self._save_cache(cache, fresh)
+                        raise EmbeddingUnavailableError(
+                            f"{len(refused)} of {len(idxs)} passages refused in one batch: treating it as an outage",
+                            transient=True)
                 if (start // self.batch_size) % 10 == 9:
                     self._save_cache(cache, fresh)  # keep progress if the process stops part-way
             self._save_cache(cache, fresh)
@@ -243,17 +298,26 @@ class NvidiaEmbeddingRetriever(BaseDenseRetriever):
         return t or "."
 
     def _embed_one_tolerant(self, chunk: RetrievalChunk) -> np.ndarray:
+        """Embed one chunk the provider refused in a batch; zeros if it refuses it alone.
+
+        Only a refusal of the input itself ends in the zero vector (which is cached, so
+        it is not retried on every start). An outage or rate limit is raised instead:
+        caching zeros for it would leave the chunk unsearchable for good.
+        """
         text = self._clean(chunk.text)
         try:
             return self._embed([text], "passage")[0]
-        except EmbeddingUnavailableError:
-            pass
+        except EmbeddingUnavailableError as e:
+            if e.transient:
+                raise
         halves = [text[: len(text) // 2], text[len(text) // 2:]]
         vecs = []
         for h in halves:
             try:
                 vecs.append(self._embed([h or "."], "passage")[0])
-            except EmbeddingUnavailableError:
+            except EmbeddingUnavailableError as e:
+                if e.transient:
+                    raise
                 continue
         if vecs:
             v = np.mean(vecs, axis=0)

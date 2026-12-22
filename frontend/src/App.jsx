@@ -1,78 +1,156 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { 
-  FileText, Layers, 
-  MessageSquare, Plus, Search, Sun, Moon, RotateCcw, Trash2
-} from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 
 import { createSseParser } from './services/sse';
-import { API_BASE, apiFetch } from './config/api';
+import { API_BASE, apiFetch, errorText, setApiKey, setKeyRequester } from './config/api';
+import { EASE } from './lib/ui';
 import ErrorBoundary from './components/common/ErrorBoundary';
-import AmbientField from './components/spatial/AmbientField';
+import ConfirmDialog from './components/common/ConfirmDialog';
+import KeyDialog from './components/common/KeyDialog';
+import Toaster from './components/common/Toaster';
+import CommandPalette from './components/layout/CommandPalette';
+import Rail from './components/layout/Rail';
+import Topbar from './components/layout/Topbar';
+import Landing from './features/landing/Landing';
 import ChatView from './features/chat/ChatView';
-import CanonicalViewer from './features/viewer/CanonicalViewer';
+import DocumentsView from './features/viewer/DocumentsView';
 import PortfolioView from './features/portfolio/PortfolioView';
 
+const CHAT_STORAGE_KEY = 'contractlens_chat_history';
+const MAX_CHAT_BYTES = 200 * 1024;
+const TABS = ['home', 'chat', 'viewer', 'portfolio'];
+
+const now = () => new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+function readInitialChat() {
+  try {
+    const saved = localStorage.getItem(CHAT_STORAGE_KEY);
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      // Older versions stored a canned greeting as the first message; drop it.
+      const canned = ['Ready', 'Session Reset', 'Workspace Reset'];
+      if (Array.isArray(parsed)) return parsed.filter((m) => m && (m.role === 'user' || m.content) && !canned.includes(m.timestamp));
+    }
+  } catch { /* unreadable storage: start fresh */ }
+  return [];
+}
+
 export default function App() {
-  // Synchronize initial state from URL query parameters (Deep Linking)
-  const queryParams = new URLSearchParams(window.location.search);
-  const initialTab = queryParams.get('tab') || 'chat';
-  const initialDoc = queryParams.get('doc') || null;
-  const initialBlock = queryParams.get('block') || null;
+  // Deep links: ?tab=viewer&doc=doc_02&block=... ; no tab means the landing page.
+  const initial = useRef(new URLSearchParams(window.location.search)).current;
+  const initialTab = TABS.includes(initial.get('tab')) ? initial.get('tab') : 'home';
 
   const [activeTab, setActiveTab] = useState(initialTab);
+  const [enterOrigin, setEnterOrigin] = useState(null);
   const [contracts, setContracts] = useState([]);
-  const [selectedDocId, setSelectedDocId] = useState(initialDoc);
+  const [selectedDocId, setSelectedDocId] = useState(initial.get('doc'));
   const [contractDetail, setContractDetail] = useState(null);
   const [portfolioData, setPortfolioData] = useState(null);
   const [riskData, setRiskData] = useState(null);
   const [amendmentData, setAmendmentData] = useState(null);
+  const [amendmentError, setAmendmentError] = useState(null);
+  const [apiDown, setApiDown] = useState(false);
 
-  // Scoped Contract Context Tokens in Composer
   const [scopedContractIds, setScopedContractIds] = useState([]);
-  const [isContractPickerOpen, setIsContractPickerOpen] = useState(false);
   const [activeEvidenceCitation, setActiveEvidenceCitation] = useState(null);
   const [agentActivityState, setAgentActivityState] = useState('idle');
-
-  // Agent Chat State — persisted to localStorage so conversations survive page refresh
-  const CHAT_STORAGE_KEY = 'contractlens_chat_history';
-  const MAX_CHAT_BYTES = 200 * 1024; // 200 KB cap
-
-  const [chatHistory, setChatHistory] = useState(() => {
-    try {
-      const saved = localStorage.getItem(CHAT_STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      }
-    } catch (_) {}
-    return [
-      {
-        role: 'agent',
-        content: 'ContractLens operational contract intelligence ready. Ask questions about obligations, governing laws, payment schedules, or version amendments across your portfolio.',
-        citations: [],
-        grounding_status: null,
-        timestamp: 'Ready'
-      }
-    ];
-  });
+  const [chatHistory, setChatHistory] = useState(readInitialChat);
   const [queryLoading, setQueryLoading] = useState(false);
   const [queryInput, setQueryInput] = useState('');
-  const [highlightedBlockId, setHighlightedBlockId] = useState(initialBlock);
-  const [sidebarFilter, setSidebarFilter] = useState('');
-  const [theme, setTheme] = useState(() => {
-    return localStorage.getItem('contractlens_theme') || 'light';
-  });
+  const [highlightedBlockId, setHighlightedBlockId] = useState(initial.get('block'));
+  const [theme, setTheme] = useState(() => localStorage.getItem('contractlens_theme') || 'dark');
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [confirm, setConfirm] = useState(null);
+  const [keyRequest, setKeyRequest] = useState(null);
+  const [toasts, setToasts] = useState([]);
+  const [role, setRole] = useState(null);
+  // 'ok' | 'starting' (the server is still loading contracts) | 'error'
+  const [loadState, setLoadState] = useState('ok');
 
-  const chatEndRef = useRef(null);
+  const abortRef = useRef(null);
+  const retryTimer = useRef(null);
+  const canEdit = role === 'admin';
 
-  // Synchronize URL query params whenever primary navigation changes (Deep Linking & Shareable URLs)
+  const notify = useCallback((tone, message) => {
+    const id = `${Date.now()}-${Math.random()}`;
+    setToasts((prev) => [...prev.slice(-3), { id, tone, message }]);
+    setTimeout(() => setToasts((prev) => prev.filter((t) => t.id !== id)), tone === 'error' ? 8000 : 4500);
+  }, []);
+  const dismissToast = useCallback((id) => setToasts((prev) => prev.filter((t) => t.id !== id)), []);
+
+  const fetchSession = useCallback(async () => {
+    try {
+      const res = await fetch(`${API_BASE}/api/session`, {
+        headers: (() => {
+          const h = new Headers();
+          try {
+            const k = sessionStorage.getItem('contractlens_api_key');
+            if (k) h.set('X-API-Key', k);
+          } catch { /* no storage */ }
+          return h;
+        })(),
+      });
+      if (res.ok) setRole((await res.json()).role || null);
+    } catch { /* the data requests report connection problems */ }
+  }, []);
+
+  // apiFetch asks for a key through this dialog when the server says one is needed.
+  // Only one dialog at a time: a request replaced by another is answered "cancelled".
+  const openKeyRequest = useRef(null);
+  const showKeyDialog = useCallback((request) => {
+    openKeyRequest.current?.resolve(null);
+    openKeyRequest.current = request;
+    setKeyRequest(request);
+  }, []);
+  useEffect(() => {
+    setKeyRequester((reason) => new Promise((resolve) => {
+      showKeyDialog({
+        reason,
+        resolve: (key) => {
+          openKeyRequest.current = null;
+          resolve(key);
+          if (key) setTimeout(fetchSession, 0);
+        },
+      });
+    }));
+    return () => setKeyRequester(null);
+  }, [fetchSession, showKeyDialog]);
+
+  const askForKey = useCallback(() => {
+    showKeyDialog({
+      reason: 'admin',
+      resolve: async (key) => {
+        openKeyRequest.current = null;
+        if (!key) return;
+        setApiKey(key);
+        const res = await fetch(`${API_BASE}/api/session`, { headers: { 'X-API-Key': key } }).catch(() => null);
+        const session = res && res.ok ? await res.json() : null;
+        if (session?.role === 'admin') {
+          setRole('admin');
+          notify('success', 'Admin key accepted. You can now add and remove contracts.');
+        } else {
+          setApiKey('');
+          await fetchSession();
+          notify('error', session?.role ? 'That key works, but it is not an admin key.' : 'That key was not accepted.');
+        }
+      },
+    });
+  }, [fetchSession, notify, showKeyDialog]);
+
+  useEffect(() => {
+    fetchSession();
+  }, [fetchSession]);
+
+  // Keep the URL shareable.
   useEffect(() => {
     const params = new URLSearchParams();
-    params.set('tab', activeTab);
-    if (selectedDocId) params.set('doc', selectedDocId);
-    if (highlightedBlockId) params.set('block', highlightedBlockId);
-    const newUrl = `${window.location.pathname}?${params.toString()}`;
-    window.history.replaceState({}, '', newUrl);
+    if (activeTab !== 'home') {
+      params.set('tab', activeTab);
+      if (selectedDocId) params.set('doc', selectedDocId);
+      if (highlightedBlockId) params.set('block', highlightedBlockId);
+    }
+    const qs = params.toString();
+    window.history.replaceState({}, '', qs ? `${window.location.pathname}?${qs}` : window.location.pathname);
   }, [activeTab, selectedDocId, highlightedBlockId]);
 
   useEffect(() => {
@@ -80,102 +158,125 @@ export default function App() {
     localStorage.setItem('contractlens_theme', theme);
   }, [theme]);
 
-  // Persist chat history to localStorage on every update (with size cap)
+  // Persist the conversation (without the bulky trace objects), capped in size.
   useEffect(() => {
     try {
-      // Strip bulky trace objects before saving to keep storage lean
-      const saveable = chatHistory.map(msg => ({
+      const saveable = chatHistory.map((msg) => ({
         role: msg.role,
         content: msg.content,
         citations: msg.citations || [],
         grounding_status: msg.grounding_status,
         answer_mode: msg.answer_mode || null,
         verified: Boolean(msg.verified),
+        meaning_checked: msg.meaning_checked ?? null,
+        scoped_contracts: msg.scoped_contracts,
         timestamp: msg.timestamp,
-        // Do NOT persist trace / structured_diff — too large
       }));
       const serialized = JSON.stringify(saveable);
-      if (serialized.length < MAX_CHAT_BYTES) {
-        localStorage.setItem(CHAT_STORAGE_KEY, serialized);
-      } else {
-        // Keep only the last 20 messages if over limit
-        const trimmed = saveable.slice(-20);
-        localStorage.setItem(CHAT_STORAGE_KEY, JSON.stringify(trimmed));
-      }
-    } catch (_) { /* localStorage may be full — silently ignore */ }
+      localStorage.setItem(CHAT_STORAGE_KEY, serialized.length < MAX_CHAT_BYTES ? serialized : JSON.stringify(saveable.slice(-20)));
+    } catch { /* storage full or unavailable */ }
   }, [chatHistory]);
 
-  const toggleTheme = () => {
-    setTheme(prev => prev === 'light' ? 'dark' : 'light');
-  };
+  const toggleTheme = useCallback(() => setTheme((prev) => (prev === 'light' ? 'dark' : 'light')), []);
 
-  const fetchInitialData = async () => {
+  const fetchInitialData = useCallback(async () => {
+    clearTimeout(retryTimer.current);
     try {
       const [portRes, listRes, riskRes] = await Promise.all([
         apiFetch(`${API_BASE}/api/portfolio`),
         apiFetch(`${API_BASE}/api/contracts`),
         apiFetch(`${API_BASE}/api/risks`),
       ]);
-
+      setApiDown(false);
+      const responses = [portRes, listRes, riskRes];
+      if (responses.some((r) => r.status === 503)) {
+        // Still loading (or briefly unavailable): say so and try again shortly,
+        // rather than showing an empty workspace.
+        const failed = responses.find((r) => r.status === 503);
+        setLoadState((await errorText(failed, '')).includes('could not be loaded') ? 'error' : 'starting');
+        retryTimer.current = setTimeout(() => fetchInitialData(), 5000);
+        return;
+      }
       if (portRes.ok) setPortfolioData(await portRes.json());
       if (listRes.ok) {
         const list = await listRes.json();
         setContracts(list);
-        if (list.length > 0 && !queryParams.get('doc')) {
-          setSelectedDocId(list[0].document_id);
-        }
+        setSelectedDocId((current) => (current && list.some((c) => c.document_id === current) ? current : list[0]?.document_id || null));
       }
       if (riskRes.ok) setRiskData(await riskRes.json());
+      const bad = responses.find((r) => !r.ok);
+      setLoadState(bad ? 'error' : 'ok');
+      if (bad) notify('error', await errorText(bad, 'Some workspace data could not be loaded.'));
     } catch (err) {
-      console.error("Failed to connect to backend API:", err);
+      setApiDown(true);
+      setLoadState('ok');
+      console.error('Failed to connect to backend API:', err);
+      retryTimer.current = setTimeout(() => fetchInitialData(), 10000);
     }
-  };
+  }, [notify]);
 
-  const fetchContractDetail = async (docId) => {
-    try {
-      const res = await apiFetch(`${API_BASE}/api/contracts/${docId}`);
-      if (res.ok) {
-        setContractDetail(await res.json());
+  useEffect(() => () => clearTimeout(retryTimer.current), []);
+
+  useEffect(() => {
+    fetchInitialData();
+  }, [fetchInitialData]);
+
+  useEffect(() => {
+    if (!selectedDocId) return undefined;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await apiFetch(`${API_BASE}/api/contracts/${selectedDocId}`);
+        if (cancelled) return;
+        if (res.ok) setContractDetail(await res.json());
+        else notify('error', await errorText(res, 'This contract could not be opened.'));
+      } catch (err) {
+        if (!cancelled) notify('error', 'This contract could not be opened: the server did not respond.');
+        console.error('Failed to load contract detail:', err);
       }
-    } catch (err) {
-      console.error("Failed to load contract detail:", err);
-    }
-  };
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedDocId]);
 
-  const loadAmendmentComparison = async (docId) => {
+  const loadAmendmentComparison = useCallback(async (docId) => {
+    setAmendmentError(null);
     try {
       const res = await apiFetch(`${API_BASE}/api/amendments/${docId}`);
       if (res.ok) {
         setAmendmentData(await res.json());
-        setActiveTab('amendments');
+        return true;
       }
+      setAmendmentData(null);
+      setAmendmentError(res.status === 404
+        ? 'No linked amendment or parent agreement was found for this contract.'
+        : `The comparison could not be loaded (HTTP ${res.status}).`);
     } catch (err) {
-      console.error("Failed to load amendment comparison:", err);
+      setAmendmentError('The comparison could not be loaded.');
+      console.error('Failed to load amendment comparison:', err);
     }
-  };
-
-  useEffect(() => {
-    fetchInitialData();
+    return false;
   }, []);
 
-  useEffect(() => {
-    if (selectedDocId) {
-      fetchContractDetail(selectedDocId);
-    }
-  }, [selectedDocId]);
-
-  useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [chatHistory, agentActivityState]);
-
-  useEffect(() => {
-    if (activeTab === 'amendments' && !amendmentData) {
-      const targetId = scopedContractIds[0] || selectedDocId || (contracts.length > 0 ? contracts[0].document_id : null);
-      if (targetId) {
-        loadAmendmentComparison(targetId);
+  const failLastBubble = (message) => {
+    setChatHistory((prev) => {
+      const updated = [...prev];
+      const last = updated[updated.length - 1];
+      if (last && last.role === 'agent') {
+        updated[updated.length - 1] = { ...last, content: message, citations: [], grounding_status: 'ERROR', pending: false };
       }
-    }
-  }, [activeTab, amendmentData, scopedContractIds, selectedDocId, contracts]);
+      return updated;
+    });
+  };
+
+  const patchLastBubble = (patch) => {
+    setChatHistory((prev) => {
+      const updated = [...prev];
+      if (updated.length > 0) updated[updated.length - 1] = { ...updated[updated.length - 1], ...patch };
+      return updated;
+    });
+  };
 
   const handleSendQuery = async (e, manualPrompt = null) => {
     if (e) e.preventDefault();
@@ -183,28 +284,29 @@ export default function App() {
     if (!promptText || queryLoading) return;
 
     setQueryInput('');
-    setChatHistory(prev => [...prev, {
-      role: 'user',
-      content: promptText,
-      scoped_contracts: [...scopedContractIds],
-      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-    }]);
+    setActiveTab('chat');
+    setChatHistory((prev) => [...prev, { role: 'user', content: promptText, scoped_contracts: [...scopedContractIds], timestamp: now() }]);
     setQueryLoading(true);
     setAgentActivityState('understanding');
+
+    const controller = new AbortController();
+    abortRef.current = controller;
+    let bubbleAdded = false;
 
     try {
       const scopedDocId = scopedContractIds.length === 1 ? scopedContractIds[0] : null;
 
-      const isAmendmentQuery = promptText.toLowerCase().includes('amend') || promptText.toLowerCase().includes('change') || promptText.toLowerCase().includes('diff');
+      // Questions about amendments also get the structured before/after card.
+      const lower = promptText.toLowerCase();
       let comparisonObj = null;
-      if (isAmendmentQuery) {
-        const targetAmendDocId = scopedDocId || selectedDocId || (contracts.length > 0 ? contracts[0].document_id : null);
-        if (targetAmendDocId) {
+      if (lower.includes('amend') || lower.includes('change') || lower.includes('diff')) {
+        const target = scopedDocId || selectedDocId || contracts[0]?.document_id;
+        if (target) {
           try {
-            const compRes = await apiFetch(`${API_BASE}/api/amendments/${targetAmendDocId}`);
+            const compRes = await apiFetch(`${API_BASE}/api/amendments/${target}`, { signal: controller.signal });
             if (compRes.ok) comparisonObj = await compRes.json();
-          } catch (e) {
-            // fallback
+          } catch (err) {
+            if (err.name === 'AbortError') throw err;
           }
         }
       }
@@ -212,46 +314,34 @@ export default function App() {
       const res = await apiFetch(`${API_BASE}/api/query/stream`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ 
+        body: JSON.stringify({
           query: promptText,
+          // Lets "make that a table" / "now as a memo" refer to the last question.
+          previous_query: [...chatHistory].reverse().find((m) => m.role === 'user' && m.content !== promptText)?.content || null,
           document_id: scopedDocId,
-          document_ids: scopedContractIds.length > 0 ? scopedContractIds : null
+          document_ids: scopedContractIds.length > 0 ? scopedContractIds : null,
         }),
+        signal: controller.signal,
       });
-
       if (!res.ok) {
-        throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+        // Quotas (429), busy (503) and other refusals come with a readable reason.
+        const reason = await errorText(res, `The server could not answer (HTTP ${res.status}).`);
+        setChatHistory((prev) => [...prev, { role: 'agent', content: reason, citations: [], grounding_status: 'ERROR', timestamp: now() }]);
+        return;
       }
 
-      setChatHistory(prev => [...prev, {
-        role: 'agent',
-        content: '',
-        citations: [],
-        grounding_status: null,
-        structured_diff: comparisonObj,
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      setChatHistory((prev) => [...prev, {
+        role: 'agent', content: '', citations: [], grounding_status: null,
+        structured_diff: comparisonObj, pending: true, timestamp: now(),
       }]);
+      bubbleAdded = true;
 
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
+      const parser = createSseParser();
       let fullAnswer = '';
       let finished = false;
-      const failLastBubble = (message) => {
-        setChatHistory(prev => {
-          const updated = [...prev];
-          if (updated.length > 0) {
-            updated[updated.length - 1] = {
-              ...updated[updated.length - 1],
-              content: message,
-              citations: [],
-              grounding_status: 'ERROR',
-            };
-          }
-          return updated;
-        });
-      };
 
-      const parser = createSseParser();
       while (true) {
         const { done, value } = await reader.read();
         const events = done
@@ -260,50 +350,31 @@ export default function App() {
 
         for (const { event: eventType, data: dataObj } of events) {
           if (!dataObj) continue;
-
           if (eventType === 'status') {
             if (dataObj.step) setAgentActivityState(dataObj.step);
           } else if (eventType === 'trace') {
-            if (dataObj.label) {
-              setAgentActivityState(dataObj.label);
-            }
+            if (dataObj.label) setAgentActivityState(dataObj.label);
           } else if (eventType === 'token') {
             fullAnswer += dataObj.token;
-            setChatHistory(prev => {
-              const updated = [...prev];
-              if (updated.length > 0) {
-                updated[updated.length - 1] = {
-                  ...updated[updated.length - 1],
-                  content: fullAnswer,
-                };
-              }
-              return updated;
-            });
+            patchLastBubble({ content: fullAnswer });
           } else if (eventType === 'complete') {
-            setChatHistory(prev => {
-              const updated = [...prev];
-              if (updated.length > 0) {
-                updated[updated.length - 1] = {
-                  ...updated[updated.length - 1],
-                  content: dataObj.answer || fullAnswer,
-                  citations: dataObj.citations || [],
-                  grounding_status: dataObj.grounding_status,
-                  answer_mode: (dataObj.metadata && dataObj.metadata.answer_mode) || null,
-                  verified: Boolean(dataObj.metadata && dataObj.metadata.verified),
-                  trace: dataObj.trace,
-                };
-              }
-              return updated;
+            patchLastBubble({
+              content: dataObj.answer || fullAnswer,
+              citations: dataObj.citations || [],
+              grounding_status: dataObj.grounding_status,
+              answer_mode: dataObj.metadata?.answer_mode || null,
+              verified: Boolean(dataObj.metadata?.verified),
+              meaning_checked: dataObj.metadata?.meaning_checked ?? null,
+              trace: dataObj.trace,
+              pending: false,
             });
-
-            if (dataObj.citations && dataObj.citations.length > 0) {
-              setActiveEvidenceCitation(dataObj.citations[0]);
-              if (dataObj.citations[0].document_id) {
-                setSelectedDocId(dataObj.citations[0].document_id);
-              }
-              if (dataObj.citations[0].block_id) {
-                setHighlightedBlockId(dataObj.citations[0].block_id);
-              }
+            const first = dataObj.citations?.[0];
+            if (first) {
+              // Open the source beside the answer only when there is room for both;
+              // on narrower screens the panel would cover the answer.
+              if (window.innerWidth > 1100) setActiveEvidenceCitation(first);
+              if (first.document_id) setSelectedDocId(first.document_id);
+              if (first.block_id) setHighlightedBlockId(first.block_id);
             }
             finished = true;
           } else if (eventType === 'error') {
@@ -313,427 +384,277 @@ export default function App() {
         }
         if (done) break;
       }
-      if (!finished) {
-        failLastBubble('The answer stream ended before the server finished. Please try again.');
-      }
+      if (!finished) failLastBubble('The answer stream ended before the server finished. Please try again.');
     } catch (err) {
-      setChatHistory(prev => [...prev, {
-        role: 'agent',
-        content: `Error connecting to agent: ${err.message}`,
-        citations: [],
-        grounding_status: 'ERROR',
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-      }]);
+      if (err.name === 'AbortError') {
+        if (bubbleAdded) {
+          setChatHistory((prev) => {
+            const updated = [...prev];
+            const last = updated[updated.length - 1];
+            if (last?.role === 'agent') {
+              updated[updated.length - 1] = {
+                ...last, pending: false, grounding_status: 'STOPPED',
+                content: last.content ? `${last.content.trim()} …` : 'Stopped before an answer was written.',
+              };
+            }
+            return updated;
+          });
+        } else {
+          setChatHistory((prev) => [...prev, { role: 'agent', content: 'Stopped before an answer was written.', citations: [], grounding_status: 'STOPPED', timestamp: now() }]);
+        }
+      } else if (bubbleAdded) {
+        failLastBubble(`The connection to the server was lost: ${err.message}`);
+      } else {
+        setChatHistory((prev) => [...prev, { role: 'agent', content: `Could not reach the server: ${err.message}`, citations: [], grounding_status: 'ERROR', timestamp: now() }]);
+      }
     } finally {
+      abortRef.current = null;
       setQueryLoading(false);
       setAgentActivityState('idle');
     }
   };
 
-  const handleStartNewInvestigation = () => {
-    setChatHistory([
-      {
-        role: 'agent',
-        content: contracts.length === 0
-          ? 'Workspace ready. Upload a contract PDF below to begin dynamic ingestion and investigation.'
-          : `New investigation session initialized. Ask a question across your ${contracts.length} loaded contract${contracts.length === 1 ? '' : 's'} or select specific agreement scope tokens.`,
-        citations: [],
-        grounding_status: null,
-        timestamp: 'Session Reset'
-      }
-    ]);
+  const handleStopQuery = () => abortRef.current?.abort();
+
+  const startNewChat = () => {
+    abortRef.current?.abort();
+    setChatHistory([]);
     setScopedContractIds([]);
     setActiveEvidenceCitation(null);
     setActiveTab('chat');
   };
 
-  const handleResetWorkspace = async () => {
-    try {
-      const res = await apiFetch(`${API_BASE}/api/contracts/clear`, { method: 'POST' });
-      if (res.ok) {
-        setContracts([]);
-        setSelectedDocId(null);
-        setContractDetail(null);
-        setPortfolioData(null);
-        setRiskData(null);
-        setAmendmentData(null);
-        setScopedContractIds([]);
-        setActiveEvidenceCitation(null);
-        // Also clear persisted chat history so reset is truly clean
-        localStorage.removeItem(CHAT_STORAGE_KEY);
-        setChatHistory([
-          {
-            role: 'agent',
-            content: 'Workspace cleared. Upload your contract PDF below to dynamically ingest and query it with grounded provenance.',
-            citations: [],
-            grounding_status: null,
-            timestamp: 'Workspace Reset'
+  const handleNewChat = () => {
+    if (chatHistory.length === 0) {
+      setActiveTab('chat');
+      return;
+    }
+    setConfirm({
+      title: 'Start a new conversation?',
+      body: 'The current conversation will be cleared from this browser. Your contracts stay.',
+      confirmLabel: 'New conversation',
+      onConfirm: startNewChat,
+    });
+  };
+
+  const handleResetWorkspace = () => {
+    setConfirm({
+      title: `Remove all ${contracts.length} contracts?`,
+      body: 'Every contract is taken out of the workspace and the conversation is cleared. An administrator can restore them later.',
+      confirmLabel: 'Clear workspace',
+      danger: true,
+      onConfirm: async () => {
+        try {
+          const res = await apiFetch(`${API_BASE}/api/contracts/clear`, { method: 'POST' });
+          if (!res.ok) {
+            notify('error', await errorText(res, 'The workspace could not be cleared.'));
+            return;
           }
-        ]);
-        setActiveTab('chat');
-      }
-    } catch (err) {
-      console.error("Failed to reset workspace:", err);
-    }
-  };
-
-  const handleDeleteContract = async (docId, e) => {
-    if (e) e.stopPropagation();
-    if (!window.confirm(`Are you sure you want to remove this contract from the workspace?`)) return;
-
-    try {
-      const res = await apiFetch(`${API_BASE}/api/contracts/${docId}`, { method: 'DELETE' });
-      if (res.ok) {
-        setContracts(prev => prev.filter(c => c.document_id !== docId));
-        setScopedContractIds(prev => prev.filter(id => id !== docId));
-        if (selectedDocId === docId) {
-          const remaining = contracts.filter(c => c.document_id !== docId);
-          setSelectedDocId(remaining.length > 0 ? remaining[0].document_id : null);
+          notify('success', 'Workspace cleared.');
+          setContracts([]);
+          setSelectedDocId(null);
           setContractDetail(null);
+          setPortfolioData(null);
+          setRiskData(null);
+          setAmendmentData(null);
+          localStorage.removeItem(CHAT_STORAGE_KEY);
+          startNewChat();
+        } catch (err) {
+          notify('error', 'The workspace could not be cleared: the server did not respond.');
+          console.error('Failed to reset workspace:', err);
         }
-        // Refresh portfolio & risks overview
-        fetchInitialData();
-      }
-    } catch (err) {
-      console.error(`Failed to delete contract ${docId}:`, err);
-    }
+      },
+    });
   };
 
-  const handleOpenInViewer = (citation) => {
-    if (citation.document_id) setSelectedDocId(citation.document_id);
-    if (citation.block_id) setHighlightedBlockId(citation.block_id);
-    setActiveTab('viewer');
+  const handleDeleteContract = (docId, e) => {
+    if (e) e.stopPropagation();
+    const target = contracts.find((c) => c.document_id === docId);
+    setConfirm({
+      title: 'Remove this contract?',
+      body: `“${target?.filename || docId}” will be removed from the workspace, along with its parsed text.`,
+      confirmLabel: 'Remove contract',
+      danger: true,
+      onConfirm: async () => {
+        try {
+          const res = await apiFetch(`${API_BASE}/api/contracts/${docId}`, { method: 'DELETE' });
+          if (!res.ok) {
+            notify('error', await errorText(res, 'The contract could not be removed.'));
+            return;
+          }
+          notify('success', 'Contract removed.');
+          setScopedContractIds((prev) => prev.filter((id) => id !== docId));
+          if (selectedDocId === docId) setContractDetail(null);
+          setAmendmentData(null);
+          fetchInitialData();
+        } catch (err) {
+          notify('error', 'The contract could not be removed: the server did not respond.');
+          console.error(`Failed to delete contract ${docId}:`, err);
+        }
+      },
+    });
   };
+
+  const openInViewer = useCallback((docId, blockId = null) => {
+    if (docId) setSelectedDocId(docId);
+    setHighlightedBlockId(blockId);
+    setActiveTab('viewer');
+  }, []);
+
+  const enterWorkspace = (e) => {
+    if (e?.clientX != null) setEnterOrigin({ x: e.clientX, y: e.clientY });
+    setActiveTab('chat');
+  };
+
+  // Global shortcut: Ctrl/Cmd + K opens the command palette.
+  useEffect(() => {
+    const onKey = (ev) => {
+      if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'k') {
+        ev.preventDefault();
+        setPaletteOpen((open) => !open);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const isHome = activeTab === 'home';
+  const origin = enterOrigin || { x: window.innerWidth / 2, y: window.innerHeight / 2 };
 
   return (
     <ErrorBoundary>
-      <div style={{ height: '100vh', maxHeight: '100vh', display: 'flex', flexDirection: 'column', background: 'var(--bg-canvas)', overflow: 'hidden' }}>
-        {/* Top Claude-Inspired Navigation Header */}
-        <header style={{
-          height: '46px',
-          borderBottom: '1px solid var(--border-medium)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          padding: '0 16px',
-          background: 'var(--bg-surface)',
-          zIndex: 40,
-          flexShrink: 0
-        }}>
-          {/* Logo & Brand */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <div style={{
-              width: '20px',
-              height: '20px',
-              borderRadius: '4px',
-              background: 'var(--accent-terracotta)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: '#ffffff',
-              fontSize: '0.72rem',
-              fontWeight: 700,
-              fontFamily: 'var(--font-sans)'
-            }}>
-              ◈
-            </div>
-            <span style={{
-              fontFamily: 'var(--font-serif)',
-              fontSize: '1.05rem',
-              fontWeight: 600,
-              color: 'var(--text-primary)',
-              letterSpacing: '-0.01em'
-            }}>
-              ContractLens
-            </span>
-          </div>
-
-          {/* Calm Mode Navigation Tabs */}
-          <nav style={{ display: 'flex', alignItems: 'center', gap: '2px' }}>
-            {[
-              { id: 'chat', label: 'Investigate', icon: MessageSquare },
-              { id: 'viewer', label: 'Document Viewer', icon: FileText },
-              { id: 'portfolio', label: 'Portfolio Overview', icon: Layers },
-            ].map(tab => {
-              const Icon = tab.icon;
-              const isActive = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  data-testid={`tab-${tab.id}`}
-                  onClick={() => setActiveTab(tab.id)}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    padding: '4px 10px',
-                    borderRadius: '6px',
-                    border: 'none',
-                    background: isActive ? 'var(--accent-terracotta-dim)' : 'transparent',
-                    color: isActive ? 'var(--accent-terracotta)' : 'var(--text-secondary)',
-                    fontWeight: isActive ? 600 : 500,
-                    fontSize: '0.8rem',
-                    cursor: 'pointer',
-                    transition: 'all var(--transition-fast)'
-                  }}
-                  onMouseEnter={e => !isActive && (e.currentTarget.style.color = 'var(--text-primary)')}
-                  onMouseLeave={e => !isActive && (e.currentTarget.style.color = 'var(--text-secondary)')}
-                >
-                  <Icon size={14} color={isActive ? 'var(--accent-terracotta)' : 'currentColor'} />
-                  <span>{tab.label}</span>
-                </button>
-              );
-            })}
-          </nav>
-
-          {/* Right Actions */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <button
-              data-testid="theme-toggle-btn"
-              onClick={toggleTheme}
-              title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                width: '28px',
-                height: '28px',
-                borderRadius: '6px',
-                background: 'var(--bg-surface)',
-                border: '1px solid var(--border-medium)',
-                color: 'var(--text-secondary)',
-                cursor: 'pointer',
-                transition: 'all var(--transition-fast)'
-              }}
+      <MotionConfig reducedMotion="user">
+        <AnimatePresence mode="wait" initial={false}>
+          {isHome ? (
+            <motion.div
+              key="home"
+              className="view-root"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0, scale: 1.04, filter: 'blur(10px)' }}
+              transition={{ duration: 0.45, ease: EASE }}
             >
-              {theme === 'dark' ? (
-                <Sun size={14} color="var(--accent-amber)" />
-              ) : (
-                <Moon size={14} color="var(--text-secondary)" />
-              )}
-            </button>
-
-            <button
-              data-testid="new-investigation-btn"
-              onClick={handleStartNewInvestigation}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '5px',
-                padding: '4px 10px',
-                borderRadius: '6px',
-                background: 'var(--bg-surface)',
-                border: '1px solid var(--border-medium)',
-                color: 'var(--text-primary)',
-                fontSize: '0.76rem',
-                fontWeight: 500,
-                cursor: 'pointer',
-                transition: 'all var(--transition-fast)'
-              }}
-              title="Start a fresh investigation session"
+              <Landing stats={portfolioData} theme={theme} onToggleTheme={toggleTheme} onEnter={enterWorkspace} />
+            </motion.div>
+          ) : (
+            <motion.div
+              key="workspace"
+              className="view-root workspace"
+              // The workspace opens like an iris from where the button was pressed.
+              initial={{ clipPath: `circle(0% at ${origin.x}px ${origin.y}px)`, opacity: 0.6 }}
+              animate={{ clipPath: `circle(150% at ${origin.x}px ${origin.y}px)`, opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.9, ease: EASE }}
             >
-              <Plus size={12} color="var(--accent-terracotta)" />
-              <span>New Investigation</span>
-            </button>
-
-            {contracts.length > 0 && (
-              <button
-                data-testid="clear-corpus-btn"
-                onClick={handleResetWorkspace}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '5px',
-                  padding: '4px 10px',
-                  borderRadius: '6px',
-                  background: 'var(--bg-surface)',
-                  border: '1px solid var(--border-medium)',
-                  color: 'var(--text-secondary)',
-                  fontSize: '0.76rem',
-                  fontWeight: 500,
-                  cursor: 'pointer',
-                  transition: 'all var(--transition-fast)'
-                }}
-                title="Wipe current loaded contracts and start with a fresh workspace"
-              >
-                <RotateCcw size={11} color="var(--text-muted)" />
-                <span>Clear Workspace</span>
-              </button>
-            )}
-
-            <span style={{ fontSize: '0.72rem', fontFamily: 'var(--font-mono)', color: 'var(--text-muted)' }}>
-              {contracts.length === 0 ? '0 contracts (Clean)' : `${contracts.length} contract${contracts.length === 1 ? '' : 's'}`}
-            </span>
-          </div>
-        </header>
-
-        {/* Ambient Canvas Layer */}
-        <AmbientField agentState={agentActivityState} />
-
-        {/* Main Workspace Stage */}
-        {activeTab === 'chat' ? (
-          <ChatView
-            chatHistory={chatHistory}
-            queryInput={queryInput}
-            setQueryInput={setQueryInput}
-            queryLoading={queryLoading}
-            agentActivityState={agentActivityState}
-            scopedContractIds={scopedContractIds}
-            setScopedContractIds={setScopedContractIds}
-            isContractPickerOpen={isContractPickerOpen}
-            setIsContractPickerOpen={setIsContractPickerOpen}
-            contracts={contracts}
-            onSendQuery={handleSendQuery}
-            activeEvidenceCitation={activeEvidenceCitation}
-            setActiveEvidenceCitation={setActiveEvidenceCitation}
-            onOpenInViewer={handleOpenInViewer}
-            onDeleteContract={handleDeleteContract}
-            onUploadSuccess={() => {
-              fetchInitialData();
-            }}
-            chatEndRef={chatEndRef}
-          />
-        ) : (
-          <div style={{ flex: 1, display: 'grid', gridTemplateColumns: '260px 1fr', height: 'calc(100vh - 46px)', overflow: 'hidden' }}>
-            {/* Shared Document Navigator Sidebar */}
-            <aside style={{
-              background: 'var(--bg-surface)',
-              borderRight: '1px solid var(--border-medium)',
-              overflowY: 'auto',
-              padding: '12px 10px',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '4px'
-            }}>
-              <div style={{ padding: '0 4px 8px' }}>
-                <div style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  background: 'var(--bg-canvas)',
-                  border: '1px solid var(--border-medium)',
-                  borderRadius: '6px',
-                  padding: '4px 8px'
-                }}>
-                  <Search size={12} color="var(--text-muted)" />
-                  <input
-                    type="text"
-                    placeholder="Filter contracts..."
-                    value={sidebarFilter}
-                    onChange={e => setSidebarFilter(e.target.value)}
-                    style={{
-                      border: 'none',
-                      background: 'transparent',
-                      color: 'var(--text-primary)',
-                      fontSize: '0.75rem',
-                      width: '100%',
-                      outline: 'none'
-                    }}
-                  />
-                </div>
+              <div className="aurora" data-active={agentActivityState !== 'idle'} aria-hidden="true" />
+              <Rail
+                activeTab={activeTab}
+                onNavigate={setActiveTab}
+                theme={theme}
+                onToggleTheme={toggleTheme}
+                onOpenPalette={() => setPaletteOpen(true)}
+                role={role}
+                onEnterKey={askForKey}
+              />
+              <div className="workspace__main">
+                <Topbar
+                  activeTab={activeTab}
+                  contractsCount={contracts.length}
+                  apiDown={apiDown}
+                  onOpenPalette={() => setPaletteOpen(true)}
+                  onNewChat={handleNewChat}
+                  onResetWorkspace={canEdit && contracts.length > 0 ? handleResetWorkspace : null}
+                />
+                {loadState !== 'ok' && (
+                  <div className="statusbar" role="status" data-tone={loadState === 'error' ? 'error' : 'warning'}>
+                    {loadState === 'starting'
+                      ? 'The contracts are still loading. This page will update by itself in a few seconds.'
+                      : 'The contracts could not be loaded right now. Retrying automatically.'}
+                    <button className="btn btn--ghost btn--sm" onClick={fetchInitialData}>Retry now</button>
+                  </div>
+                )}
+                <AnimatePresence mode="wait" initial={false}>
+                  <motion.main
+                    key={activeTab}
+                    className="workspace__stage"
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -6 }}
+                    transition={{ duration: 0.28, ease: EASE }}
+                  >
+                    {activeTab === 'chat' && (
+                      <ChatView
+                        chatHistory={chatHistory}
+                        queryInput={queryInput}
+                        setQueryInput={setQueryInput}
+                        queryLoading={queryLoading}
+                        agentActivityState={agentActivityState}
+                        scopedContractIds={scopedContractIds}
+                        setScopedContractIds={setScopedContractIds}
+                        contracts={contracts}
+                        onSendQuery={handleSendQuery}
+                        onStopQuery={handleStopQuery}
+                        activeEvidenceCitation={activeEvidenceCitation}
+                        setActiveEvidenceCitation={setActiveEvidenceCitation}
+                        onOpenInViewer={(c) => openInViewer(c.document_id, c.block_id)}
+                        onUploadSuccess={fetchInitialData}
+                        canEdit={canEdit}
+                      />
+                    )}
+                    {activeTab === 'viewer' && (
+                      <DocumentsView
+                        contracts={contracts}
+                        selectedDocId={selectedDocId}
+                        onSelectDoc={(id) => {
+                          setSelectedDocId(id);
+                          setHighlightedBlockId(null);
+                          setAmendmentData(null);
+                          setAmendmentError(null);
+                        }}
+                        contractDetail={contractDetail && contractDetail.document?.document_id === selectedDocId ? contractDetail : null}
+                        highlightedBlockId={highlightedBlockId}
+                        amendmentData={amendmentData}
+                        amendmentError={amendmentError}
+                        onCompareAmendment={loadAmendmentComparison}
+                        onDeleteContract={handleDeleteContract}
+                        onUploadSuccess={fetchInitialData}
+                        canEdit={canEdit}
+                        onAsk={(docId) => {
+                          setScopedContractIds([docId]);
+                          setActiveTab('chat');
+                        }}
+                      />
+                    )}
+                    {activeTab === 'portfolio' && (
+                      <PortfolioView
+                        portfolioData={portfolioData}
+                        riskData={riskData}
+                        contracts={contracts}
+                        onOpenContract={openInViewer}
+                      />
+                    )}
+                  </motion.main>
+                </AnimatePresence>
               </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
-              {contracts
-                .filter(c => !sidebarFilter || c.filename.toLowerCase().includes(sidebarFilter.toLowerCase()))
-                .map(c => {
-                  const isSelected = selectedDocId === c.document_id;
-                  const isAmendment = c.filename.toLowerCase().includes('amendment');
-                  return (
-                    <div
-                      key={c.document_id}
-                      onClick={() => {
-                        setSelectedDocId(c.document_id);
-                        if (activeTab !== 'viewer' && activeTab !== 'contracts') {
-                          setActiveTab('viewer');
-                        }
-                      }}
-                      style={{
-                        padding: '8px 10px',
-                        borderRadius: '6px',
-                        background: isSelected ? 'var(--accent-terracotta-dim)' : 'transparent',
-                        border: isSelected ? '1px solid var(--accent-terracotta-border)' : '1px solid transparent',
-                        cursor: 'pointer',
-                        transition: 'all var(--transition-fast)'
-                      }}
-                    >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2px' }}>
-                        <span style={{ fontSize: '0.8rem', fontWeight: isSelected ? 600 : 500, color: isSelected ? 'var(--accent-terracotta)' : 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1, marginRight: '8px' }}>
-                          {c.filename}
-                        </span>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                          {isAmendment ? (
-                            <span className="badge badge-amber" style={{ fontSize: '0.65rem' }}>AMEND</span>
-                          ) : (
-                            <span className="badge badge-terracotta" style={{ fontSize: '0.65rem' }}>{c.document_id}</span>
-                          )}
-                          <button
-                            type="button"
-                            title="Remove contract"
-                            onClick={(e) => handleDeleteContract(c.document_id, e)}
-                            style={{
-                              background: 'transparent',
-                              border: 'none',
-                              color: 'var(--text-muted)',
-                              cursor: 'pointer',
-                              padding: '2px 4px',
-                              borderRadius: '4px',
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              opacity: 0.7,
-                              transition: 'all 0.15s ease'
-                            }}
-                            onMouseEnter={e => {
-                              e.currentTarget.style.opacity = '1';
-                              e.currentTarget.style.color = 'var(--accent-ruby, #ef4444)';
-                            }}
-                            onMouseLeave={e => {
-                              e.currentTarget.style.opacity = '0.7';
-                              e.currentTarget.style.color = 'var(--text-muted)';
-                            }}
-                          >
-                            <Trash2 size={12} />
-                          </button>
-                        </div>
-                      </div>
-                      <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>
-                        {c.contract_type} • {c.page_count} pages
-                      </div>
-                    </div>
-                  );
-                })}
-            </aside>
-
-            {/* Main Stage Outlet */}
-            <main style={{ overflowY: 'auto', padding: '28px', position: 'relative' }}>
-              {activeTab === 'portfolio' && (
-                <PortfolioView
-                  portfolioData={portfolioData}
-                  riskData={riskData}
-                  contracts={contracts}
-                  onSelectContract={(docId) => {
-                    setSelectedDocId(docId);
-                    setActiveTab('viewer');
-                  }}
-                  onInspectContract={(docId) => {
-                    setSelectedDocId(docId);
-                    setActiveTab('viewer');
-                  }}
-                  onCompareAmendment={loadAmendmentComparison}
-                />
-              )}
-              {activeTab === 'viewer' && (
-                <CanonicalViewer
-                  contractDetail={contractDetail}
-                  highlightedBlockId={highlightedBlockId}
-                  amendmentData={amendmentData}
-                  onCompareAmendment={loadAmendmentComparison}
-                  onDeleteContract={handleDeleteContract}
-                />
-              )}
-            </main>
-          </div>
-        )}
-      </div>
+        <CommandPalette
+          open={paletteOpen}
+          onClose={() => setPaletteOpen(false)}
+          contracts={contracts}
+          theme={theme}
+          onNavigate={setActiveTab}
+          onOpenContract={(id) => openInViewer(id)}
+          onAsk={(q) => handleSendQuery(null, q)}
+          onToggleTheme={toggleTheme}
+          onNewChat={handleNewChat}
+        />
+        <ConfirmDialog request={confirm} onClose={() => setConfirm(null)} />
+        <KeyDialog request={keyRequest} onClose={() => setKeyRequest(null)} />
+        <Toaster toasts={toasts} onDismiss={dismissToast} />
+      </MotionConfig>
     </ErrorBoundary>
   );
 }
