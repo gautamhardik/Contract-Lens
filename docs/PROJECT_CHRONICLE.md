@@ -34,7 +34,7 @@
 ## 2. Current State & Next Steps
 **Live / pending:** branch `ui-redesign` holds the redesign and all backend work of 2026-12-21/22, pushed to GitHub (first commit 82353fa; speed, accuracy and README work of 2026-12-22/23 pushed 2026-12-23); no PR opened for it. `phase-a-safety` is pushed with PR #1 open. Nothing is deployed. Local dev servers (API :8000, web :5173) are running at the user's request. All local issues listed on 2026-12-22 were worked through (S-2026-12-22f); the launch video is made (S-2026-12-22l); next are the app upgrades listed below.
 **Prioritised queue:**
-1. **[P0]** User: open a PR for `ui-redesign` (pushed 2026-12-22; decide whether it goes into PR #1 or a second PR); merge.
+1. **[P0]** User: decide on merging `ui-redesign` into `main`. It contains all of PR #1 (`phase-a-safety`), and `main` has no commits it lacks (checked 2026-12-23).
 2. **[P0]** Deploy on Vercel per `docs/DEPLOY_VERCEL.md` (user creates accounts and keys, runs `scripts/seed_database.py`). Measured: function dependencies 366 MB (< 500 MB). Not measured: Vercel build, cold start on Neon, Neon/Blob free limits [UNVERIFIED].
 3. **[P1]** From the demo recording (S-2026-12-22l): "Open in document" marks only the first paragraph of a passage. The kept-topic bug and the waits were worked on in S-2026-12-22m.
 4. **[P1]** Answer quality after the decline fixes (§6 E-05): "no such provision" said where one exists (3 of 4 wrong answers in set 3), and contracts that state two dates. Unused CUAD test contracts are exhausted; new contracts are needed for the next fair test.
@@ -156,6 +156,7 @@ cd frontend && npm ci && npm run build && npm run lint
 - **How the assets were made:** headless Chrome on the local app with the two demo contracts; SVG text is converted to outlines (Geist and Instrument Serif, both open fonts), so no font is loaded. `results.svg` is drawn from `answer_accuracy_cuad_set2-4.json` (first asked: 102 / 3 / 13 / 9), `answer_accuracy_cuad_recheck.json` and `long_answer_new_after.json`. The generator was a temporary script and is not in the repo: redraw the figure if those numbers change.
 - **Checks:** 642 backend and 17 frontend tests passed, lint has warnings only, build passes, README links resolve, rendered with GitHub's markdown API in light and dark. The comparison shown was read against both contracts.
 - **Seen, not fixed:** the source panel starts at the beginning of the passage, not at the clause used (already in §2); that comparison took 49 s when first asked.
+- **Pushed:** fef2ddf (app work), b24dc5b (README), a6531f9 (`architecture.svg`, titled "From PDF to answer"). The README at a6531f9 was viewed on github.com and every image loads.
 - **Next:** the new README shows on the repository's front page only after `ui-redesign` is merged into `main`.
 
 ### S-2026-12-23a — Short questions checked for regressions (branch `ui-redesign`)
