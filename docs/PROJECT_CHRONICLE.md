@@ -1,6 +1,6 @@
 # Project Chronicle — ContractLens
 
-> **Last updated:** 2026-12-23 · **Status:** IN-PROGRESS (everything merged to `main` 2026-12-23; Vercel deployment started, database pending) · **Headline result:** 642 backend tests pass, 17 frontend tests; chat answers on CUAD contracts 76–87 % correct when first asked, 94 % (119/127) after later fixes (§6 E-04 to E-10; known questions, not a fresh test), median answer 3.6 s; extraction governing law P 0.97 / R 0.82 (§6 E-01); independent audit verdict "production-grade for a portfolio" after fixes; findings in [`docs/internal/AUDIT_FINDINGS.md`](internal/AUDIT_FINDINGS.md)
+> **Last updated:** 2026-12-23 · **Status:** IN-PROGRESS (everything merged to `main` 2026-12-23; live on Vercel, AI keys pending) · **Headline result:** 642 backend tests pass, 17 frontend tests; chat answers on CUAD contracts 76–87 % correct when first asked, 94 % (119/127) after later fixes (§6 E-04 to E-10; known questions, not a fresh test), median answer 3.6 s; extraction governing law P 0.97 / R 0.82 (§6 E-01); independent audit verdict "production-grade for a portfolio" after fixes; findings in [`docs/internal/AUDIT_FINDINGS.md`](internal/AUDIT_FINDINGS.md)
 > **Full history:** [`docs/chronicle_archive/`](chronicle_archive/)
 
 **How to read this file.** Sections 0–2 tell you where things stand right now. Sections 3–7 describe the system, its inputs, outputs and results. Sections 8–11 are the lessons. Section 13 is the session log.
@@ -32,7 +32,7 @@
 | Constraints | Free services only, non-commercial portfolio (owner, 2026-12-18): Vercel Hobby, Neon free, Vercel Blob, NVIDIA free API, OCR.space free key. The corpus lives on local disk, or in Postgres + Blob when `DATABASE_URL` is set; each process holds an in-memory index snapshot. NVIDIA is optional (offline extractive mode without it). |
 
 ## 2. Current State & Next Steps
-**Live / pending:** all work up to 2026-12-23 is on `main` (merged from `ui-redesign`, which included `phase-a-safety`). Deployed to https://contract-lens-gamma.vercel.app without a database or keys yet (S-2026-12-23c), so it shows no contracts. Local dev servers (API :8000, web :5173) are running at the user's request. All local issues listed on 2026-12-22 were worked through (S-2026-12-22f); the launch video is made (S-2026-12-22l); next are the app upgrades listed below.
+**Live / pending:** all work up to 2026-12-23 is on `main` (merged from `ui-redesign`, which included `phase-a-safety`). Deployed to https://contract-lens-gamma.vercel.app with Neon, Blob and the 18 sample contracts; the AI keys are still missing, so answers are quotes only (S-2026-12-23c). Local dev servers (API :8000, web :5173) are running at the user's request. All local issues listed on 2026-12-22 were worked through (S-2026-12-22f); the launch video is made (S-2026-12-22l); next are the app upgrades listed below.
 **Prioritised queue:**
 1. Done 2026-12-23: `ui-redesign` merged into `main` by fast-forward (90a1422 to dee768d, CI green); it included all of PR #1.
 2. **[P0]** Deploy on Vercel per `docs/DEPLOY_VERCEL.md` (user creates accounts and keys, runs `scripts/seed_database.py`). Measured: function dependencies 366 MB (< 500 MB). Not measured: Vercel build, cold start on Neon, Neon/Blob free limits [UNVERIFIED].
@@ -147,13 +147,15 @@ cd frontend && npm ci && npm run build && npm run lint
 ```
 
 ## 13. Session Log (newest first)
-### S-2026-12-23c — First Vercel deployment, database pending (branch `main`)
+### S-2026-12-23c — First Vercel deployment, AI keys pending (branch `main`)
 - **Intent:** user asked to deploy the complete app on Vercel's free plan.
 - **Created on Vercel:** project `contract-lens` (team `hahardik`, Node 24.x, production branch `main`, connected to the GitHub repo so pushes deploy by themselves); private Blob store `contract-lens-pdfs` (iad1), connected to production; variables `CONTRACTLENS_ENV`, `CONTRACTLENS_ANON_ROLE=viewer`, `CONTRACTLENS_MAX_UPLOAD_MB=4`, `VITE_MAX_UPLOAD_MB=4`.
 - **Result (Vercel build log):** first build ready in 23 s; function 44 MB packed, 300 MB before Vercel's own reduction (limit 500 MB). https://contract-lens-gamma.vercel.app answers 200; `/api/health` says `loading` with 0 documents, because there is no database yet.
 - **Problems:** `vercel deploy` from this computer failed while uploading 67 MB ("fetch failed"), so builds come from GitHub. The first GitHub build, of `ui-redesign`, was made the production version. The CLI added `.env*` to `.gitignore`; narrowed to `.vercel` and `.env.local`.
-- **Waiting for the user:** accept Neon's terms in the browser (the CLI refuses to do it), then add `CONTRACTLENS_API_KEYS`, `NVIDIA_API_KEY` and `OPENROUTER_API_KEY`.
-- **Next:** `vercel integration add neon --name contract-lens-db --plan free_v3 -m region=iad1 -m auth=false -e production --no-env-pull`; load the contracts with `scripts/seed_database.py`; redeploy; test the live site.
+- **Database:** the user accepted Neon's terms; database `contract-lens-db` (plan `free_v3`, iad1, no auth add-on) connected to production. The 18 sample contracts were loaded with `scripts/seed_database.py --no-embed` (the first run hit its time limit after 5; re-running skipped those; 13 took 206 s from this connection). The pulled settings file was deleted afterwards.
+- **Live checks (2026-12-23, no AI key yet):** `/api/health` healthy with 18 documents, 8.4 s on a first request and 2.0 s on the next; visitors get the `viewer` role; delete, clear and metrics without a key answer 403; a question gets only quoted passages (0.96 s) and the quotes did not answer it.
+- **Waiting for the user:** add `NVIDIA_API_KEY`, `OPENROUTER_API_KEY` (the user chose to keep the existing keys) and `CONTRACTLENS_API_KEYS`.
+- **Next:** redeploy with the keys, then test answers, speed, streaming and an upload on the live site.
 
 ### S-2026-12-23b — Everything committed; new README (branch `ui-redesign`)
 - **Intent:** user asked to commit and push all work and to make the README visually strong.
