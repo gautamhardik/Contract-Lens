@@ -254,6 +254,19 @@ function Lens({ progress, theme, compact }) {
         <torusGeometry args={[1.39, 0.012, 12, 160]} />
         <meshBasicMaterial color="#2fd6f0" transparent opacity={0.8} />
       </mesh>
+      {/* Handle, as in the logo. Left out on phones, where it would reach past the edge. */}
+      {!compact && (
+        <group rotation={[0, 0, Math.PI / 4]}>
+          <mesh position={[0, -1.52, 0]}>
+            <cylinderGeometry args={[0.065, 0.065, 0.42, 24]} />
+            <meshStandardMaterial color={light ? '#6b63a8' : '#cfd3ea'} metalness={1} roughness={0.2} envMapIntensity={2} />
+          </mesh>
+          <mesh position={[0, -2.2, 0]}>
+            <capsuleGeometry args={[0.125, 0.82, 12, 32]} />
+            <meshStandardMaterial color={light ? '#4a36d6' : '#7a5cff'} metalness={0.7} roughness={0.28} envMapIntensity={1.6} emissive="#2a1c8a" emissiveIntensity={0.35} />
+          </mesh>
+        </group>
+      )}
     </group>
   );
 }

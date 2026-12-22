@@ -1,5 +1,40 @@
 # Chronicle archive — session log entries moved out of §13 (verbatim)
 
+### S-2026-12-22a — "Fix it here": search and answer fixes behind the Spare Backup miss (branch `ui-redesign`, uncommitted)
+- **Intent:** fix questions like "How many days' notice does Spare Backup need to give HP to terminate?" (answered "not established"; the contract says 60 days, SOW addendum §3.2, p.28; HP's own right is 30 days, §17.1, p.14).
+- **Causes found (trace in `/api/query` → `trace.steps`), each fixed:**
+  1. Extracted facts reach the answer capped at 3, in fixed order (governing law, effective date, payment, termination): the termination fact (§17.1) was always cut. `~` `src/rag/prompts.py`: facts ranked by overlap with the question before the cap; the cap applies only when there are passages (fact-only answers get all 10 slots).
+  2. Passages entered the prompt in page order, so with more passages than slots the last pages (the addendum) were cut. `~` `src/rag/prompts.py`: passages in search-rank order.
+  3. Party names dominate scoring inside their own contract. `~` `src/retrieval/lexical.py`: scoped IDF (rarity judged within the searched contracts). `~` `src/retrieval/fusion.py`: optional name dropping (off by default, §6 R-02).
+  4. Only 5 passages per single-contract search; the addendum ranked 6th. `~` `src/agent/router.py`, `src/agent/planner.py`: 6 (`CONTRACTLENS_SEARCH_TOP_K`). 8 was tried: meaning-check time rose to ~24 s per call and it was skipped on one answer (budget), so 6.
+  5. Any "does not establish" anywhere made an answer a refusal. `~` `src/rag/verifier.py`: a refusal must open the answer or have no supported claims.
+  6. Bare ids "(E1–E8)" left in answers. `~` `src/rag/generator.py` `strip_evidence_ids`.
+- **Cross-contract questions:** "Which contracts are governed by New York law?" took 93–123 s and once listed SCYX as New York because of a stray "(New York)" (meaning check passed it). `+` lookup `contracts_with_governing_law` (`src/graph/query.py`, `src/agent/tools.py`, router rule in `src/agent/router.py`); general router pattern for "which contracts … renewal / termination notice / payment terms". Now New York: GE–TPI only, 14 s; California: all 5, 22 s.
+- **Renewal data fixed:** the lookup listed 2 auto-renewing contracts; the contract details said 9. Text check: 8 renew automatically (Access–E-TRADE, Guidehouse, Robertson, Spare Backup, Sun, TNS, Square–Marqeta, Foxconn); Colocation only allows an agreed extension. Causes: `raw_value` was the block's first 120 chars (often without the renewal words) and `src/graph/builder.py` matched only the bare word "renew". `~` `src/ingestion/extractor.py` `_extract_renewal_language`: clearest phrase first, stores the renewal sentence (`_clause_sentence`), a mere mention is "Renewal term mentioned (automatic renewal not shown)" unless its sentence says successive/automatic; `~` `src/graph/builder.py` checks that label and `renew\w*`. Same trigger phrases, so CUAD renewal detection is unchanged by construction. 18 samples: other extracted fields unchanged (dump diff 0).
+- **Tests:** `+` 3 in `tests/test_bm25_stemming.py` (scoped IDF, name dropping), `+` 5 in `tests/test_answer_honesty.py`, `+` 2 in `tests/test_agent_routing.py`, `+` 1 in `tests/test_extraction_generalisation.py`. pytest 422 passed, 4 skipped. The sample-name guard caught "Spare Backup" in two new comments (replaced with "Acme").
+- **Live (API restarted, NVIDIA primary):** Spare Backup → supported, 60 days §3.2 p.28 plus note on HP's 30-day §17.1; Foxconn law California p.13; AMX payment p.3; VIAC assignment refused (correct); New York → GE–TPI; California → 5; renewal → all 8, cited. NVIDIA calls were erratic (errors / empty answers retried): answers took 14–113 s; once the meaning check was skipped for time.
+- **Environment note:** heavy CPU load from programs not started here (14 `Rscript` processes and `Downloads\acm\bench\hnsw_sweep.py`); one evaluation run hit its 30-min limit and was rerun with fewer settings. Not touched.
+- **Not done:** name-dropping stays off; party-trigger rule still reads "contracts with X" as a party name ("List contracts with a termination notice of 30 days").
+
+### S-2026-12-21i — Live check of API and LLM ("Everything perfect now?")
+- **Health (`/api/health`):** healthy; chat `nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b` available; backup `openrouter:nvidia/nemotron-3.5-super-vl:free` available; all circuits closed; neural embeddings still down on NVIDIA's side ("DEGRADED function", retried every 10 min), search on BM25 + LSA. Web :5173 HTTP 200. Only logged error: the embeddings outage.
+- **Live questions (`/api/query`, provider NVIDIA, backup not needed):**
+  - AMX–Best payment terms: supported, verified, p.3, 43 s. Correct.
+  - "Which contracts are governed by New York law?": partially supported, meaning check 4/4 supported, 123 s; names GE–TPI only, which matches the extracted data (only doc_05 is New York). Its last sentence refers to an unseen "passage" (awkward wording).
+  - Foxconn CEO salary: refused (insufficient evidence), 21 s. Correct.
+  - Spare Backup notice to HP: "not established", 23 s. The contract gives HP (not Spare Backup) a 30-day termination right (§17.1, p.14; also in the extracted data) — the refusal is defensible but search did not surface §17.1. Open: retrieval misses while embeddings are down.
+  - Streamed "Can either party assign the VIAC NDA without consent?": events status/trace/token/complete; refused; the NDA has no assignment clause (checked: no "assign" in the PDF). Correct.
+- **Bug fixed:** removing `[E#]` ids left "( through)" in answers when the model wrote "([E1] through [E8])". `~` `src/rag/generator.py` `strip_evidence_ids` removes id runs and the empty brackets they leave. +1 test in `tests/test_answer_honesty.py`. pytest 411 passed, 4 skipped. API restarted.
+- **Not done:** cross-contract questions are slow (123 s); the Spare Backup retrieval miss.
+
+### S-2026-12-21h — Light stemming for keyword search (branch `ui-redesign`, uncommitted)
+- **Intent:** user: "Add stemming here" (follow-up to the "governs" ≠ "Governing" miss in S-2026-12-21g).
+- **Change:** `~` `src/retrieval/lexical.py`: `stem()` — small suffix stripper, own code, no dictionary (‑ies/‑ied→y, ‑ication→y, ‑ation→at, ‑ion, ‑ing, ‑ed, ‑es after ch/sh/x/z, ‑s except ss/us/is, undoubling, final ‑e; only alphabetic words of 5+ letters; numbers untouched). `tokenize(text, stem_words)` and `BM25Retriever(stem_words=)`; default from `CONTRACTLENS_BM25_STEM` (on). Applies to chunk text, queries and section titles alike.
+  - `+` `scripts/eval_retrieval.py` (CUAD + bundled benchmark, BM25 and hybrid LSA, stemming off/on); `+` `experiments/evaluation/retrieval_results.json`; `+` `tests/test_bm25_stemming.py` (16); `~` `.env.example`.
+- **Results:** §6 R-01. Run time 580 s. Hybrid with NVIDIA embeddings not measured (embeddings outage); LSA stands in.
+- **Checks:** pytest 410 passed, 4 skipped (183 s). Live (API restarted): "What law governs the Foxconn agreement?" → supported, "governed by the laws of the state of California", cited p.13, meaning checked.
+- **Limits:** the 40-question benchmark was written on the bundled PDFs; CUAD queries are category descriptions, not user questions. Gains are small (+1.4 to +3.3 points R@5) and mixed by clause type.
+
 ### S-2026-12-21g — OpenRouter key: tested and wired in as backup chat provider (branch `ui-redesign`, uncommitted)
 - **Intent:** user supplied an OpenRouter API key ("try this OpenRouter API key").
 - **Key handling:** stored only in git-ignored `.env` (`OPENROUTER_API_KEY`); never in code, docs or this file. It was pasted in chat, so it should be rotated.

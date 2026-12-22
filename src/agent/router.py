@@ -37,6 +37,10 @@ class AgentRouter:
         r'\bcontracts involving\b',
     ]
 
+    PARTIES_OF_ONE = (r"\bwho (?:are|is|were) the (?:\w+ )?(?:part(?:y|ies)|counterpart(?:y|ies)|signator(?:y|ies))\b"
+                      r"|\b(?:the|what|which) (?:\w+ )?parties\b[^?]*\b(?:to|of|in|involved)\b|\bparties to\b"
+                      r"|\bwho (?:has |have )?(?:signed|entered into|executed)\b")
+
     GRAPH_TERM_TRIGGERS = [
         r'\bwhich contracts have net\b',
         r'\bwhich contracts have \d+-day\b',
@@ -210,6 +214,14 @@ class AgentRouter:
             if canonical_role:
                 params["role"] = canonical_role
             return AgentRouteCategory.OBLIGATION_QUERY, params
+
+        # "Who are the parties and when was this signed?" about one contract is answered
+        # from that contract's opening. The graph lookup below never reads its text, so a
+        # party the extractor had missed was reported as not stated.
+        if re.search(cls.PARTIES_OF_ONE, q_lower) and not re.search(r"\b(?:contracts|agreements)\b|\b(?:each|every|any)\s+(?:contract|agreement)\b", q_lower):
+            doc_id = und.target_document_id or cls._extract_doc_candidate(q, catalog, und)
+            if doc_id:
+                return AgentRouteCategory.CONTRACT_DETAILS, {"document_id": doc_id, "understanding": und}
 
         # 6. Check Direct Graph Relational queries
         for pat in cls.GRAPH_PARTY_TRIGGERS:

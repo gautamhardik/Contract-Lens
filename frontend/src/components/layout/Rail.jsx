@@ -1,4 +1,5 @@
 import { motion } from 'motion/react';
+import { BrandMark } from '../common/Brand';
 import { MessagesSquare, FileText, PieChart, Sun, Moon, Command, KeyRound, ShieldCheck } from 'lucide-react';
 
 const ITEMS = [
@@ -12,7 +13,7 @@ export default function Rail({ activeTab, onNavigate, theme, onToggleTheme, onOp
   return (
     <aside className="rail glass" aria-label="Main navigation">
       <button className="rail__brand brand" onClick={() => onNavigate('home')} title="Back to the start page" aria-label="ContractLens start page">
-        <span className="brand__mark" />
+        <BrandMark />
       </button>
 
       <nav className="rail__nav">

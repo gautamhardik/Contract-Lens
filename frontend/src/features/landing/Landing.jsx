@@ -6,6 +6,7 @@ import {
   Quote, GitCompareArrows, CalendarClock, ShieldAlert, LayoutDashboard, ScanText, FileText, Check,
 } from 'lucide-react';
 import { CountUp, EASE, hasWebGL, riseIn, spotlightMove, stagger, scrollBehavior } from '../../lib/ui';
+import { BrandIntro, Wordmark } from '../../components/common/Brand';
 
 const LensScene = lazy(() => import('./LensScene'));
 
@@ -219,6 +220,7 @@ export default function Landing({ stats, theme, onToggleTheme, onEnter }) {
 
   return (
     <div className="landing" ref={scroller} data-testid="landing">
+      <BrandIntro />
       <div className="landing__stage" aria-hidden="true">
         <div className="landing__glow" />
         {show3d ? (
@@ -236,8 +238,7 @@ export default function Landing({ stats, theme, onToggleTheme, onEnter }) {
 
       <header className="lnav" data-scrolled={scrolled}>
         <button className="brand" onClick={() => scrollToId('top')} aria-label="ContractLens, back to top">
-          <span className="brand__mark" />
-          <span>ContractLens</span>
+          <Wordmark replayOnHover />
         </button>
         <nav className="lnav__links" aria-label="Sections">
           <button onClick={() => scrollToId('how')}>How it works</button>
@@ -373,7 +374,7 @@ export default function Landing({ stats, theme, onToggleTheme, onEnter }) {
         </section>
 
         <footer className="lfoot">
-          <span className="brand"><span className="brand__mark" /> ContractLens</span>
+          <span className="brand"><Wordmark /></span>
           <span>Answers quote and cite the contract text. They are not legal advice.</span>
         </footer>
       </div>

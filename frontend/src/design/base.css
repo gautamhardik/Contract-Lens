@@ -365,37 +365,40 @@ a {
   letter-spacing: -0.02em;
 }
 .brand__mark {
-  position: relative;
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  background: var(--gradient-brand);
-  box-shadow: 0 0 22px -4px var(--accent-glow);
+  width: 30px;
+  height: 30px;
   flex-shrink: 0;
+  overflow: visible;
+  transition: transform var(--dur) var(--ease-spring);
 }
-.brand__mark::before {
-  /* the lens opening */
-  content: '';
+.brand:hover .brand__mark {
+  transform: rotate(-8deg) scale(1.06);
+}
+/* The name with the lens in front of it. Sizes follow the font size. */
+.wordmark {
+  display: inline-block;
+  padding-left: 1.65em;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.wordmark__text {
+  position: relative;
+  display: inline-block;
+}
+.wordmark__text > span {
+  display: inline-block;
+}
+.wordmark__lens {
+  color: var(--accent);
+}
+.wordmark__text > svg {
   position: absolute;
-  inset: 5px;
-  border-radius: 50%;
-  background: var(--bg-canvas);
-  transition: inset var(--dur) var(--ease-spring);
-}
-.brand__mark::after {
-  /* a glint of amber: evidence seen through the lens */
-  content: '';
-  position: absolute;
-  width: 6px;
-  height: 6px;
-  top: 11px;
-  left: 11px;
-  border-radius: 50%;
-  background: var(--evidence);
-  box-shadow: 0 0 10px var(--evidence-glow);
-}
-.brand:hover .brand__mark::before {
-  inset: 7px;
+  left: 0;
+  top: 0;
+  overflow: visible;
+  pointer-events: none;
 }
 
 /* ---------- Ambient background used behind the workspace ---------- */

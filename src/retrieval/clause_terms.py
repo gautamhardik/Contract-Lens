@@ -11,6 +11,8 @@ import re
 from typing import List, Tuple
 
 _TERMS: List[Tuple[str, str]] = [
+    (r"\bwho (?:are|is|were) the\b[^?]*\bpart|\bparties to\b|\bwho (?:signed|entered|executed)\b|\bcounterpart(?:y|ies)\b",
+     "made and entered into by and between corporation company hereinafter referred to as whose address"),
     (r"\bgovern\w*\b|\bchoice of law\b|\bjurisdiction\b|\bwhich law\b",
      "governed by construed in accordance with laws of the State jurisdiction courts miscellaneous"),
     (r"\bdate of (?:this|the)\b|\bdated\b|\bsigned\b|\btake[sn]? effect\b|\beffective\b|\bcommence|\bstart date\b",

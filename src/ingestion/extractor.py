@@ -367,7 +367,15 @@ class ContractIntelligenceExtractor:
 
     # "governed by / construed in accordance with / interpreted under ... the laws of"
     GOVERNING_LAW_LEAD = re.compile(
-        r'\b(?:governed|construed|interpreted|enforced|determined|performed)\b[^.;]{0,120}?\blaws?\s+of\s+(?:the\s+)?',
+        r'\b(?:governed|construed|interpreted|enforced|determined|performed|controlled)\b[^.;]{0,120}?\blaws?\s+(?:and\s+(?:judicial\s+)?decisions\s+)?'
+        r'(?:of\s+(?:the\s+)?|(?=(?:State|Commonwealth|Province)\s+of\b))',  # "the internal laws State of ..."
+        re.IGNORECASE
+    )
+    # "The laws of the State of Texas shall govern this Agreement"
+    GOVERNING_LAW_SUBJECT = re.compile(r'\blaws?\s+of\s+(?:the\s+)?', re.IGNORECASE)
+    # "governed by New York law"
+    GOVERNING_LAW_NAME_FIRST = re.compile(
+        r'\b(?:governed|construed|interpreted)\b[^.;]{0,60}?\b(?:by|under|with)\s+(?:the\s+)?(?:(?:internal|substantive)\s+)?',
         re.IGNORECASE
     )
     _US_STATES = ("Alabama|Alaska|Arizona|Arkansas|California|Colorado|Connecticut|Delaware|Florida|Georgia|Hawaii|"
@@ -381,7 +389,7 @@ class ContractIntelligenceExtractor:
                             "France|Japan|India|Australia|New South Wales|Victoria|Sweden|Norway|Denmark|"
                             "People's Republic of China|PRC|China|Taiwan|Korea|Cayman Islands|Bermuda|Luxembourg")
     KNOWN_JURISDICTION = re.compile(
-        r'(?:State\s+of\s+|Commonwealth\s+of\s+|Province\s+of\s+)?\b(' + _US_STATES.replace(" ", r"\s+") + "|"
+        r'(?:State\s+of\s+|Commonwealth\s+of\s+|Province\s+of\s+)?\b(English(?=\s+laws?\b)|' + _US_STATES.replace(" ", r"\s+") + "|"
         + _OTHER_JURISDICTIONS.replace(" ", r"\s+") + r')\b',
         re.IGNORECASE
     )
@@ -398,7 +406,7 @@ class ContractIntelligenceExtractor:
             # start of the next block too.
             if i + 1 < len(blocks):
                 t = t + " " + blocks[i + 1].normalized_text[:200]
-            if "laws of" not in t.lower() and "law of" not in t.lower():
+            if not re.search(r"\blaws?\b", t, re.IGNORECASE):
                 continue
             for lead in self.GOVERNING_LAW_LEAD.finditer(t):
                 tail = t[lead.end():lead.end() + 70]
@@ -421,10 +429,26 @@ class ContractIntelligenceExtractor:
                     is_found=True
                 )
 
+            for lead, after in [(m, r"(?:\s+State)?\s+laws?\b") for m in self.GOVERNING_LAW_NAME_FIRST.finditer(t)] + \
+                    [(m, r",?\s+(?:shall|will|must)?\s*(?:govern|control|apply\s+to\s+this)") for m in self.GOVERNING_LAW_SUBJECT.finditer(t)]:
+                known = self.KNOWN_JURISDICTION.match(t, lead.end())
+                if known and re.match(after, t[known.end():], re.IGNORECASE):
+                    return ExtractedField[str](
+                        field_name="governing_law",
+                        raw_value=t[lead.start():known.end() + 5][:200],
+                        normalized_value=self._canonical_jurisdiction(" ".join(known.group(1).split())),
+                        confidence=0.88,
+                        extraction_method=ExtractionMethod.DETERMINISTIC_REGEX,
+                        evidence=b.to_evidence_ref(doc.filename),
+                        is_found=True
+                    )
+
         return ExtractedField[str].not_found("governing_law")
 
     def _canonical_jurisdiction(self, name: str) -> str:
         """"NEW YORK" -> "New York", "england and wales" -> "England and Wales"."""
+        if name.lower() == "english":
+            return "England"
         for option in (self._US_STATES + "|" + self._OTHER_JURISDICTIONS).split("|"):
             if option.lower() == name.lower():
                 return option
@@ -585,7 +609,7 @@ class ContractIntelligenceExtractor:
         r"(?:\b(?:[Bb]etween|BETWEEN|[Aa]mong|AMONG|[Aa]nd|AND|[Bb]y|BY)\b[:\s]*|\b(?:Licensor|Licensee|Supplier|Customer|Buyer|Seller|Vendor|Client)(?:\s+Name)?:\s*|[;.\-]\s+)"
         r"(?:\(?\d{1,2}[.)]\s*|\([a-z]\)\s*)?"
         r"(?P<name>(?:" + _PARTY_WORD + r")(?:,?\s+(?:" + _PARTY_WORD + r"|of|and|&)){0,9}?),?\s*"
-        r"(?=an?\s+(?:[\w\-]+\s+){0,7}?(?:corporation|company|partnership|association|bank|trust|entity|Corporation|Company)\b"
+        r"(?=(?:\([A-Z][^()\u201c\"]{1,40}\),?\s*)?[Aa]n?\s+(?:[\w\-]+\s+){0,7}?(?:corporation|company|partnership|association|bank|trust|entity|Corporation|Company)\b"
         r"|an?\s+[A-Z][a-z]+,\s|\((?:formerly|previously|f/k/a)\b|[\(\u201c\"]\s*(?:the\s+|hereinafter\s+)?[\u201c\"])")
 
     def _parties_from_opening(self, doc: CanonicalDocument, blocks: List[CanonicalBlock]) -> List[ContractParty]:

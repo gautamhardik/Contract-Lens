@@ -40,15 +40,8 @@
   margin-bottom: 22px;
 }
 .rail__brand .brand__mark {
-  width: 32px;
-  height: 32px;
-}
-.rail__brand .brand__mark::before {
-  inset: 6px;
-}
-.rail__brand .brand__mark::after {
-  top: 13px;
-  left: 13px;
+  width: 36px;
+  height: 36px;
 }
 .rail__nav {
   display: flex;

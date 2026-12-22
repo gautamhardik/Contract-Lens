@@ -1,6 +1,6 @@
 # Project Chronicle — ContractLens
 
-> **Last updated:** 2026-12-21 · **Status:** IN-PROGRESS (backend hardening + UI redesign pushed on branch `ui-redesign`, no PR yet; PR #1 for `phase-a-safety` open; not deployed) · **Headline result:** 567 backend tests pass, 16 frontend tests; chat answers on CUAD contracts 76–87 % correct when first asked, 91 % (115/127) after later fixes (§6 E-04 to E-06); extraction governing law P 0.97 / R 0.82 (§6 E-01); independent audit verdict "production-grade for a portfolio" after fixes; findings in [`docs/internal/AUDIT_FINDINGS.md`](internal/AUDIT_FINDINGS.md)
+> **Last updated:** 2026-12-22 · **Status:** IN-PROGRESS (backend hardening + UI redesign pushed on branch `ui-redesign`, no PR yet; PR #1 for `phase-a-safety` open; not deployed) · **Headline result:** 582 backend tests pass, 16 frontend tests; chat answers on CUAD contracts 76–87 % correct when first asked, 91 % (115/127) after later fixes (§6 E-04 to E-06); extraction governing law P 0.97 / R 0.82 (§6 E-01); independent audit verdict "production-grade for a portfolio" after fixes; findings in [`docs/internal/AUDIT_FINDINGS.md`](internal/AUDIT_FINDINGS.md)
 > **Full history:** [`docs/chronicle_archive/`](chronicle_archive/)
 
 **How to read this file.** Sections 0–2 tell you where things stand right now. Sections 3–7 describe the system, its inputs, outputs and results. Sections 8–11 are the lessons. Section 13 is the session log.
@@ -13,7 +13,7 @@
   - Audit 2026-12-17 (`docs/internal/AUDIT_FINDINGS.md`); Phases A/B and the Vercel + Neon storage design committed on `phase-a-safety` (PR #1, CI green, not merged).
   - On branch `ui-redesign` (pushed 2026-12-22): the full UI redesign, then backend hardening — LLM resilience (deadline, Retry-After, jitter, circuit breaker), a meaning check of answers (LLM judge), public-demo limits (question quotas, concurrency cap, cancellation), honest load/outage states, extractor improvements measured on CUAD, repo hygiene (LICENSE, `Data/SOURCES.md`, no local paths, internal docs in `docs/internal/`).
   - An independent read-only audit, then a re-audit after fixes: "production-grade for a portfolio" (§13 S-2026-12-21f).
-  - 567 backend + 16 frontend tests pass; pip-audit and npm audit clean.
+  - 582 backend + 16 frontend tests pass; pip-audit and npm audit clean.
 - **What the system is:**
   - Our own code: a FastAPI backend with rule/regex extractors, a BM25 + dense hybrid retriever, a tool-calling agent, an LLM answer step with deterministic claim checks plus an LLM meaning check, and a React/Vite frontend with a three.js landing scene.
   - Borrowed: PyMuPDF, rank-bm25, scikit-learn (LSA), NVIDIA NIM (LLM and embeddings), FlashRank (optional reranker), three / @react-three/fiber / motion / lenis; CUAD v1 (Atticus Project, CC BY 4.0) for evaluation only.
@@ -134,6 +134,28 @@ cd frontend && npm ci && npm run build && npm run lint
 ```
 
 ## 13. Session Log (newest first)
+### S-2026-12-22k — Parties, date and governing law of one contract
+- **Intent:** fix the three misses found in S-2026-12-22j.
+- **Causes:** "who are the parties" about one contract was routed to the cross-contract graph lookup, which never reads the text; the party pattern missed "Name (SHORT) A Texas Corporation"; the governing-law pattern required "laws of".
+- **Files:** `~` `src/agent/router.py` (`PARTIES_OF_ONE` -> contract details), `src/agent/tools.py` (reads the opening paragraphs when fewer than two parties or no date were extracted), `src/ingestion/extractor.py` (more governing-law wordings, unquoted short names), `src/rag/prompts.py` (asked when signed: give the agreement's date, say no separate signing date is stated), `src/retrieval/clause_terms.py`; `+` `tests/test_parties_of_one_contract.py`.
+- **Results (console output):** CUAD test split, 102 contracts; the patterns were adjusted while looking at this split, so it is not a held-out score: governing law correct 68 -> 74 of 83, wrong values 2 -> 3; two or more parties 77 -> 78. The weak field is still parties: 24 contracts give fewer than two, which the opening paragraphs now cover in chat answers but not in the Documents and Portfolio pages.
+- **Live check:** 6 questions on 3 contracts answered from the text, including one where the extractor finds no party. pytest 582 passed, 4 skipped.
+- **Side effect:** saved answers for the 18 bundled contracts were made with the old code and are not reused; the first ask of each question calls the model again.
+
+### S-2026-12-22j — Empty workspace and test contract for the demo recording
+- **Intent:** user wants to start the demo with no contracts loaded and upload live.
+- **Setup (outside the repo, in the parent folder):** `demo-workspace/` (empty data folder), `demo-documents/` (two PDFs), local dev-server entry `contractlens-demo-api` (same port 8000, `CONTRACTLENS_DATA_DIR` set to `demo-workspace`). The normal entry `contractlens-api` still loads the 18 contracts. Only one of the two can run at a time.
+- **Documents:** CNET – Cyberian Outpost Promotion Agreement (1998), text from CUAD v1 (public SEC filing) typeset into a 7-page PDF with `scripts/eval_cuad.py`; copy of the bundled Sun Microsystems agreement for the comparison question.
+- **Results (console output):** upload 0.6–2.9 s; 12 questions on the CNET contract answered in 2–26 s, read against the contract text without finding a wrong answer; removal returns the workspace to 0 contracts.
+- **Problems found (fixed in S-2026-12-22k):** on the iMedicor – USA MCO contract (CUAD, not used in the demo) "Who are the parties and when was this agreement signed?" was declined although the parties are stated, and the comparison table said governing law "Not stated" (text: "internal laws State of New York"). For CNET, the "signed" question gives the parties but not the agreement date (January 26, 1998).
+
+### S-2026-12-22i — Brand animation (branch `ui-redesign`)
+- **Intent:** user chose a combined lens sweep and focus pull, with a handle on the lens and no iris, ending as the logo.
+- **Files:** `+` `frontend/src/components/common/Brand.jsx` (`BrandMark`, `Wordmark`, `BrandIntro`); `~` `Landing.jsx`, `LensScene.jsx` (3D handle, left out on phones), `Rail.jsx`, `ChatView.jsx`, `base.css`, `landing.css`, `workspace.css`, `public/favicon.svg`.
+- **Behaviour:** full-screen opening of about 4 s once per page load, skipped by a click or key, closes by itself after 7 s at most; the header name replays on hover; no motion with reduced-motion set. No new library.
+- **Logo size:** at the user's request the landing header name is 1.8rem (was 1.2rem) with a larger lens; 1.5rem on tablets, 1.08rem on phones.
+- **Checked in the browser:** opening, header, 3D handle in dark and light, sidebar and chat icon, no replay when returning from the workspace, 375 px layout. vitest 16 passed, lint 0 errors, build OK. No component tests for the animation.
+
 ### S-2026-12-22h — Audit findings fixed (branch `ui-redesign`, committed and pushed at the user's request)
 - **Intent:** user: "Fix them all".
 - **Amendments** (`src/temporal/amendment_engine.py`): before = the whole numbered section, after = the new wording up to the next instruction (was only the instruction line; Section 3 showed Section 6).
@@ -216,42 +238,7 @@ cd frontend && npm ci && npm run build && npm run lint
 - **Tests:** `+` `tests/test_answer_formats.py` (39), `+` 2 in `tests/test_claim_verification.py`; frontend `+` 5 renderer tests. pytest 462 passed, 4 skipped; vitest 15 passed; lint 0 errors; build OK.
 - **Not done / not verified:** answer accuracy of each format beyond the 6 live checks; abstract still misses fields the 6 retrieved passages do not cover (AMX effective date / termination shown "Not stated"); answers 51–81 s on the free API; screenshots of the chat at device-pixel-ratio 2 showed only a quarter of the page (structure verified through the DOM instead).
 
-### S-2026-12-22a — "Fix it here": search and answer fixes behind the Spare Backup miss (branch `ui-redesign`, uncommitted)
-- **Intent:** fix questions like "How many days' notice does Spare Backup need to give HP to terminate?" (answered "not established"; the contract says 60 days, SOW addendum §3.2, p.28; HP's own right is 30 days, §17.1, p.14).
-- **Causes found (trace in `/api/query` → `trace.steps`), each fixed:**
-  1. Extracted facts reach the answer capped at 3, in fixed order (governing law, effective date, payment, termination): the termination fact (§17.1) was always cut. `~` `src/rag/prompts.py`: facts ranked by overlap with the question before the cap; the cap applies only when there are passages (fact-only answers get all 10 slots).
-  2. Passages entered the prompt in page order, so with more passages than slots the last pages (the addendum) were cut. `~` `src/rag/prompts.py`: passages in search-rank order.
-  3. Party names dominate scoring inside their own contract. `~` `src/retrieval/lexical.py`: scoped IDF (rarity judged within the searched contracts). `~` `src/retrieval/fusion.py`: optional name dropping (off by default, §6 R-02).
-  4. Only 5 passages per single-contract search; the addendum ranked 6th. `~` `src/agent/router.py`, `src/agent/planner.py`: 6 (`CONTRACTLENS_SEARCH_TOP_K`). 8 was tried: meaning-check time rose to ~24 s per call and it was skipped on one answer (budget), so 6.
-  5. Any "does not establish" anywhere made an answer a refusal. `~` `src/rag/verifier.py`: a refusal must open the answer or have no supported claims.
-  6. Bare ids "(E1–E8)" left in answers. `~` `src/rag/generator.py` `strip_evidence_ids`.
-- **Cross-contract questions:** "Which contracts are governed by New York law?" took 93–123 s and once listed SCYX as New York because of a stray "(New York)" (meaning check passed it). `+` lookup `contracts_with_governing_law` (`src/graph/query.py`, `src/agent/tools.py`, router rule in `src/agent/router.py`); general router pattern for "which contracts … renewal / termination notice / payment terms". Now New York: GE–TPI only, 14 s; California: all 5, 22 s.
-- **Renewal data fixed:** the lookup listed 2 auto-renewing contracts; the contract details said 9. Text check: 8 renew automatically (Access–E-TRADE, Guidehouse, Robertson, Spare Backup, Sun, TNS, Square–Marqeta, Foxconn); Colocation only allows an agreed extension. Causes: `raw_value` was the block's first 120 chars (often without the renewal words) and `src/graph/builder.py` matched only the bare word "renew". `~` `src/ingestion/extractor.py` `_extract_renewal_language`: clearest phrase first, stores the renewal sentence (`_clause_sentence`), a mere mention is "Renewal term mentioned (automatic renewal not shown)" unless its sentence says successive/automatic; `~` `src/graph/builder.py` checks that label and `renew\w*`. Same trigger phrases, so CUAD renewal detection is unchanged by construction. 18 samples: other extracted fields unchanged (dump diff 0).
-- **Tests:** `+` 3 in `tests/test_bm25_stemming.py` (scoped IDF, name dropping), `+` 5 in `tests/test_answer_honesty.py`, `+` 2 in `tests/test_agent_routing.py`, `+` 1 in `tests/test_extraction_generalisation.py`. pytest 422 passed, 4 skipped. The sample-name guard caught "Spare Backup" in two new comments (replaced with "Acme").
-- **Live (API restarted, NVIDIA primary):** Spare Backup → supported, 60 days §3.2 p.28 plus note on HP's 30-day §17.1; Foxconn law California p.13; AMX payment p.3; VIAC assignment refused (correct); New York → GE–TPI; California → 5; renewal → all 8, cited. NVIDIA calls were erratic (errors / empty answers retried): answers took 14–113 s; once the meaning check was skipped for time.
-- **Environment note:** heavy CPU load from programs not started here (14 `Rscript` processes and `Downloads\acm\bench\hnsw_sweep.py`); one evaluation run hit its 30-min limit and was rerun with fewer settings. Not touched.
-- **Not done:** name-dropping stays off; party-trigger rule still reads "contracts with X" as a party name ("List contracts with a termination notice of 30 days").
-
-### S-2026-12-21i — Live check of API and LLM ("Everything perfect now?")
-- **Health (`/api/health`):** healthy; chat `nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b` available; backup `openrouter:nvidia/nemotron-3.5-super-vl:free` available; all circuits closed; neural embeddings still down on NVIDIA's side ("DEGRADED function", retried every 10 min), search on BM25 + LSA. Web :5173 HTTP 200. Only logged error: the embeddings outage.
-- **Live questions (`/api/query`, provider NVIDIA, backup not needed):**
-  - AMX–Best payment terms: supported, verified, p.3, 43 s. Correct.
-  - "Which contracts are governed by New York law?": partially supported, meaning check 4/4 supported, 123 s; names GE–TPI only, which matches the extracted data (only doc_05 is New York). Its last sentence refers to an unseen "passage" (awkward wording).
-  - Foxconn CEO salary: refused (insufficient evidence), 21 s. Correct.
-  - Spare Backup notice to HP: "not established", 23 s. The contract gives HP (not Spare Backup) a 30-day termination right (§17.1, p.14; also in the extracted data) — the refusal is defensible but search did not surface §17.1. Open: retrieval misses while embeddings are down.
-  - Streamed "Can either party assign the VIAC NDA without consent?": events status/trace/token/complete; refused; the NDA has no assignment clause (checked: no "assign" in the PDF). Correct.
-- **Bug fixed:** removing `[E#]` ids left "( through)" in answers when the model wrote "([E1] through [E8])". `~` `src/rag/generator.py` `strip_evidence_ids` removes id runs and the empty brackets they leave. +1 test in `tests/test_answer_honesty.py`. pytest 411 passed, 4 skipped. API restarted.
-- **Not done:** cross-contract questions are slow (123 s); the Spare Backup retrieval miss.
-
-### S-2026-12-21h — Light stemming for keyword search (branch `ui-redesign`, uncommitted)
-- **Intent:** user: "Add stemming here" (follow-up to the "governs" ≠ "Governing" miss in S-2026-12-21g).
-- **Change:** `~` `src/retrieval/lexical.py`: `stem()` — small suffix stripper, own code, no dictionary (‑ies/‑ied→y, ‑ication→y, ‑ation→at, ‑ion, ‑ing, ‑ed, ‑es after ch/sh/x/z, ‑s except ss/us/is, undoubling, final ‑e; only alphabetic words of 5+ letters; numbers untouched). `tokenize(text, stem_words)` and `BM25Retriever(stem_words=)`; default from `CONTRACTLENS_BM25_STEM` (on). Applies to chunk text, queries and section titles alike.
-  - `+` `scripts/eval_retrieval.py` (CUAD + bundled benchmark, BM25 and hybrid LSA, stemming off/on); `+` `experiments/evaluation/retrieval_results.json`; `+` `tests/test_bm25_stemming.py` (16); `~` `.env.example`.
-- **Results:** §6 R-01. Run time 580 s. Hybrid with NVIDIA embeddings not measured (embeddings outage); LSA stands in.
-- **Checks:** pytest 410 passed, 4 skipped (183 s). Live (API restarted): "What law governs the Foxconn agreement?" → supported, "governed by the laws of the state of California", cited p.13, meaning checked.
-- **Limits:** the 40-question benchmark was written on the bundled PDFs; CUAD queries are category descriptions, not user questions. Gains are small (+1.4 to +3.3 points R@5) and mixed by clause type.
-
-- Archived (verbatim) in [`docs/chronicle_archive/2026-12_session_log.md`](chronicle_archive/2026-12_session_log.md): S-2026-12-21g; S-2026-12-21f; S-2026-12-21e; S-2026-12-21d; S-2026-12-21c; S-2026-12-21b; S-2026-12-21; S-2026-12-19b; S-2026-12-19; S-2026-12-18d; S-2026-12-18c; S-2026-12-18b; S-2026-12-18; S-2026-12-17
+- Archived (verbatim) in [`docs/chronicle_archive/2026-12_session_log.md`](chronicle_archive/2026-12_session_log.md): S-2026-12-22a; S-2026-12-21i; S-2026-12-21h; S-2026-12-21g; S-2026-12-21f; S-2026-12-21e; S-2026-12-21d; S-2026-12-21c; S-2026-12-21b; S-2026-12-21; S-2026-12-19b; S-2026-12-19; S-2026-12-18d; S-2026-12-18c; S-2026-12-18b; S-2026-12-18; S-2026-12-17
 
 ## 14. Glossary
 | Term | Meaning |

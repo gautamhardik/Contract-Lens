@@ -302,6 +302,17 @@ class QueryContractGraphTool(AgentTool):
             )
 
 
+_OPENING = re.compile(r"\b(?:by\s+and\s+)?(?:between|among)\b|\bentered\s+into\b|\bmade\b[^.]{0,40}\b(?:as\s+of|on|this)\b|"
+                      r"\bpart(?:y|ies)\b|\bdated\b", re.IGNORECASE)
+
+
+def _opening_refs(documents: Any, intel: ContractIntelligence, limit: int = 3) -> List[EvidenceReference]:
+    """The first paragraphs of a contract that introduce its parties and date."""
+    doc = (documents or {}).get(intel.document_id) if isinstance(documents, dict) else None
+    blocks = [b for page in getattr(doc, "pages", [])[:2] for b in page.blocks]
+    return [b.to_evidence_ref(intel.filename) for b in blocks[:25] if _OPENING.search(b.normalized_text or "")][:limit]
+
+
 class GetContractDetailsTool(AgentTool):
     """Tool returning verified structured contract intelligence."""
 
@@ -357,6 +368,12 @@ class GetContractDetailsTool(AgentTool):
         for extra in (intel.renewal_language, intel.expiration_date):  # "does it renew?", "when does it end?"
             if extra.is_found and extra.evidence:
                 ev_refs.append(extra.evidence)
+
+        # Fewer than two parties, or no date, were recognised: the opening says who and when,
+        # so the model reads it instead of being told that they are not stated.
+        if len(intel.parties) < 2 or not intel.effective_date.is_found:
+            seen = {r.block_id for r in ev_refs}
+            ev_refs += [r for r in _opening_refs(getattr(context, "documents", None), intel) if r.block_id not in seen]
 
         data = {
             "document_id": intel.document_id,

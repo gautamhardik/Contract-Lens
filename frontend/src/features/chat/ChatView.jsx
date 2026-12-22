@@ -7,6 +7,7 @@ import AgentStatus from '../../components/chat/AgentStatus';
 import AgentTraceTimeline from '../../components/chat/AgentTraceTimeline';
 import EvidencePanel from '../../components/evidence/EvidencePanel';
 import AmendmentIntelligenceCard from '../../components/amendments/AmendmentIntelligenceCard';
+import { BrandMark } from '../../components/common/Brand';
 import ContractUploadZone from '../../components/chat/ContractUploadZone';
 import { EASE, prettyName, riseIn, spotlightMove, stagger, scrollBehavior } from '../../lib/ui';
 import { renderMarkdown } from './renderMarkdown';
@@ -98,7 +99,7 @@ function AgentMessage({ msg, isLast, queryLoading, contracts, activeCitation, on
 
   return (
     <motion.article className="msg msg--agent" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.45, ease: EASE }}>
-      <span className="msg__avatar brand__mark" aria-hidden="true" />
+      <BrandMark className="msg__avatar" />
       <div className="msg__main">
         <header className="msg__head">
           <span className="msg__name">ContractLens</span>
