@@ -632,7 +632,8 @@
 .prose th {
   padding: 9px 14px;
   text-align: left;
-  white-space: nowrap;
+  /* long contract names wrap, so a comparison keeps every column in view */
+  vertical-align: bottom;
   font-size: 0.72rem;
   font-weight: 600;
   letter-spacing: 0.04em;

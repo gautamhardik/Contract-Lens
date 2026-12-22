@@ -1,5 +1,16 @@
 # Chronicle archive — session log entries moved out of §13 (verbatim)
 
+### S-2026-12-22h — Audit findings fixed (branch `ui-redesign`, committed and pushed at the user's request)
+- **Intent:** user: "Fix them all".
+- **Amendments** (`src/temporal/amendment_engine.py`): before = the whole numbered section, after = the new wording up to the next instruction (was only the instruction line; Section 3 showed Section 6).
+- **Security** (`src/api/auth.py` `RequestGuardMiddleware`, `src/api/server.py`): requests from other websites refused, admin check and size limits before the body is read, contract ids validated, cache key is a JSON list, answers leave without drafts, passages or raw provider errors (about 500 KB -> 20-30 KB). Vite updated to 8.3.7+, npm audit 0.
+- **Reliability and speed:** circuit breaker always released (`src/rag/resilience.py`, `nvidia_provider.py`), total time limit per reply, linear party search (24,000 characters: 29 s -> 0 s, same scores), answers saved in a background thread, questions no longer wait for an upload, saved answers dropped when a contract is removed, document ids never reused (`src/storage/file_store.py`).
+- **Conversation:** `+` `src/agent/smalltalk.py` (greetings, abilities, loaded contracts, off-topic; no model call), misspelled names corrected, topic follow-ups, reformat chains via `metadata.resolved_query`, "which contracts ..." lists every name, comparison respects one selected contract, CSV amounts kept whole.
+- **Front end:** compare versions and theme button on phones, retry on failed contract loads, honest loading/offline states, amendment card only for the contract answered about, no cross-talk between old and new chats, screen-reader announcement, Escape and focus handling, reduced motion, text contrast at least 4.5:1 for the tokens checked, copy corrected.
+- **Tests:** `+` `tests/test_audit_regressions.py`; pytest 567 passed, 4 skipped (normal order and grouped); vitest 16; lint 0 errors. `tests/test_holdout_benchmark.py` had been running on 3 of 18 contracts when run after `test_api_server.py`; both now load what they need.
+- **Definitions:** a general definition is labelled as such also when the model lists uncited statements (`src/rag/verifier.py`); suite rerun, 567 passed; API restarted on the final code and the demo answers loaded again.
+- **Accuracy check:** sets 3 and 4 asked again (81 q): median 5-6 s, none declined by the checker. The grading model was overloaded, so answers were compared with the graded ones: 72 state the same facts; of 9 read by hand, 1 better, 1 worse, 7 equivalent. Not a new score.
+
 ### S-2026-12-22g — Final audit (read-only)
 - **Intent:** user asked for one last complete audit: UI, UX, front end, back end, features, speed, security.
 - **Method:** live tests, 18 everyday questions, probes, dependency audits, two independent code reviews; the most serious claims were reproduced again before being accepted.

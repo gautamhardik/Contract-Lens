@@ -17,7 +17,7 @@
 - **What the system is:**
   - Our own code: a FastAPI backend with rule/regex extractors, a BM25 + dense hybrid retriever, a tool-calling agent, an LLM answer step with deterministic claim checks plus an LLM meaning check, and a React/Vite frontend with a three.js landing scene.
   - Borrowed: PyMuPDF, rank-bm25, scikit-learn (LSA), NVIDIA NIM (LLM and embeddings), FlashRank (optional reranker), three / @react-three/fiber / motion / lenis; CUAD v1 (Atticus Project, CC BY 4.0) for evaluation only.
-- **Main strategic fact:** extraction was first tuned to the 18 bundled PDFs. On unseen CUAD contracts, extracted values are usually right (precision 0.81–0.97) and more often found than before (recall 0.48–0.85, §6 E-07). Chat answers: 119 of 127 correct, 6 partly, 2 wrong, none declined on known CUAD questions (§6 E-10); tables and comparisons on new contracts: 139 of 168 asked items correct (E-15); on first asking, sets were 76–87 % correct (E-04, E-05).
+- **Main strategic fact:** extraction was first tuned to the 18 bundled PDFs. On unseen CUAD contracts, extracted values are usually right (precision 0.81–0.97) and more often found than before (recall 0.48–0.85, §6 E-07). Chat answers: 118 of 127 correct, 6 partly, 3 wrong, none declined on known CUAD questions (§6 E-16); tables and comparisons on new contracts: 139 of 168 asked items correct (E-15); on first asking, sets were 76–87 % correct (E-04, E-05).
 - **Backup chat provider (2026-12-21):** OpenRouter (key in git-ignored `.env` as `OPENROUTER_API_KEY`) answers when NVIDIA's chat fails; free tier 50 requests/day, so it covers outages only. It cannot help embeddings: its free embedding model runs on the same NVIDIA backend and timed out.
 - **Live dependency issue (2026-12-21):** NVIDIA's embedding model answered "DEGRADED function cannot be invoked" (HTTP 400); retrieval runs on BM25 + LSA and retries every 10 min. The local embedding cache had been filled with zero vectors by this outage; it was purged (backup in the session scratchpad).
 - **Next decision (user):** open a PR for `ui-redesign` and merge; then deploy (§2).
@@ -32,7 +32,7 @@
 | Constraints | Free services only, non-commercial portfolio (owner, 2026-12-18): Vercel Hobby, Neon free, Vercel Blob, NVIDIA free API, OCR.space free key. The corpus lives on local disk, or in Postgres + Blob when `DATABASE_URL` is set; each process holds an in-memory index snapshot. NVIDIA is optional (offline extractive mode without it). |
 
 ## 2. Current State & Next Steps
-**Live / pending:** branch `ui-redesign` holds the redesign and all backend work of 2026-12-21/22, pushed to GitHub on 2026-12-22 (first commit 82353fa); no PR opened for it. `phase-a-safety` is pushed with PR #1 open. Nothing is deployed. Local dev servers (API :8000, web :5173) are running at the user's request. All local issues listed on 2026-12-22 were worked through (S-2026-12-22f); the launch video is made (S-2026-12-22l); next are the app upgrades listed below.
+**Live / pending:** branch `ui-redesign` holds the redesign and all backend work of 2026-12-21/22, pushed to GitHub (first commit 82353fa; speed, accuracy and README work of 2026-12-22/23 pushed 2026-12-23); no PR opened for it. `phase-a-safety` is pushed with PR #1 open. Nothing is deployed. Local dev servers (API :8000, web :5173) are running at the user's request. All local issues listed on 2026-12-22 were worked through (S-2026-12-22f); the launch video is made (S-2026-12-22l); next are the app upgrades listed below.
 **Prioritised queue:**
 1. **[P0]** User: open a PR for `ui-redesign` (pushed 2026-12-22; decide whether it goes into PR #1 or a second PR); merge.
 2. **[P0]** Deploy on Vercel per `docs/DEPLOY_VERCEL.md` (user creates accounts and keys, runs `scripts/seed_database.py`). Measured: function dependencies 366 MB (< 500 MB). Not measured: Vercel build, cold start on Neon, Neon/Blob free limits [UNVERIFIED].
@@ -45,7 +45,7 @@
 
 **Decided 2026-12-22:** record the demo with the current app first; upgrades come after. First candidate: a BERT-type extractive model trained on CUAD to highlight the exact sentence for simple facts (no daily limit), and as the fallback when the free model quota runs out. To measure: accuracy on contracts outside its training split, speed on CPU, package size against Vercel's 500 MB limit. Not tested yet.
 
-**LLM upgrade (user: must stay completely free). Step 1 done 2026-12-22 (S-2026-12-22m, uncommitted); steps 2 and 3 proposed, not approved:** (1) stream the text while the check runs, stop writing the answer twice (text plus claims), short answers without hidden reasoning, fix the kept-topic bug; (2) a second free provider for the check; (3) small local models for simple facts and for the check. Measured on two demo answers (`../demo-workspace/cache/answers.json`): search about 0.02 s, writing 14.3 and 15.2 s, checking and the rest about 5.0 and 8.5 s, of 19.3 and 23.7 s total. Free limits found by web search, not checked on official consoles [UNVERIFIED]: Groq about 100 requests/day since mid-December 2026; OpenRouter 50/day; Mistral's free plan may train on requests; Cerebras has no lasting free tier.
+**LLM upgrade (user: must stay completely free). Step 1 done 2026-12-22 (S-2026-12-22m); steps 2 and 3 proposed, not approved:** (1) stream the text while the check runs, stop writing the answer twice (text plus claims), short answers without hidden reasoning, fix the kept-topic bug; (2) a second free provider for the check; (3) small local models for simple facts and for the check. Measured on two demo answers (`../demo-workspace/cache/answers.json`): search about 0.02 s, writing 14.3 and 15.2 s, checking and the rest about 5.0 and 8.5 s, of 19.3 and 23.7 s total. Free limits found by web search, not checked on official consoles [UNVERIFIED]: Groq about 100 requests/day since mid-December 2026; OpenRouter 50/day; Mistral's free plan may train on requests; Cerebras has no lasting free tier.
 
 **Decided 2026-12-21:** no scaling work; target is a small demo corpus (tens of contracts).
 
@@ -148,7 +148,17 @@ cd frontend && npm ci && npm run build && npm run lint
 ```
 
 ## 13. Session Log (newest first)
-### S-2026-12-23a — Short questions checked for regressions (branch `ui-redesign`, uncommitted)
+### S-2026-12-23b — Everything committed; new README (branch `ui-redesign`)
+- **Intent:** user asked to commit and push all work and to make the README visually strong.
+- **Commits:** the work of S-2026-12-22m to S-2026-12-23a with its result files (added with `git add -f`), then the README and its assets.
+- **Files:** `~` `README.md` (short, visual); `+` `docs/REFERENCE.md` and `docs/EVALUATION.md` (the technical and evaluation text moved out of the README, plus the 2026-12-23 re-ask); `+` `docs/assets/`: `demo.webp` (15 s screen capture in real time), five screenshots, `hero.svg`, `how-it-works.svg`, `results.svg`; `~` `frontend/src/design/workspace.css`.
+- **Fixed on the way:** headers of answer tables could not wrap, so a two-contract comparison pushed its last column out of view.
+- **How the assets were made:** headless Chrome on the local app with the two demo contracts; SVG text is converted to outlines (Geist and Instrument Serif, both open fonts), so no font is loaded. `results.svg` is drawn from `answer_accuracy_cuad_set2-4.json` (first asked: 102 / 3 / 13 / 9), `answer_accuracy_cuad_recheck.json` and `long_answer_new_after.json`. The generator was a temporary script and is not in the repo: redraw the figure if those numbers change.
+- **Checks:** 642 backend and 17 frontend tests passed, lint has warnings only, build passes, README links resolve, rendered with GitHub's markdown API in light and dark. The comparison shown was read against both contracts.
+- **Seen, not fixed:** the source panel starts at the beginning of the passage, not at the clause used (already in §2); that comparison took 49 s when first asked.
+- **Next:** the new README shows on the repository's front page only after `ui-redesign` is merged into `main`.
+
+### S-2026-12-23a — Short questions checked for regressions (branch `ui-redesign`)
 - **Intent:** the checker changes of S-2026-12-22p had not been tried on the 127 short questions.
 - **Found, caused by S-2026-12-22p:** words that only describe a contract ("its successors and assigns ... either party ... audit") were read as a list of requested items in 3 of 127 questions; 097 Audit Rights was answered wrongly. Fix: `listed_count` in `clause_finder.py`; the item search now needs three items standing together as a list, or a comparison. After it, 0 of the 127 trigger it, 097 is right and verified (asked twice), and coverage is unchanged (251/251 and 156/158).
 - **Found, older:** a passage id used as a subject ("[E3] states that") was removed and left broken text; now "The contract states" (`generator.py`).
@@ -242,18 +252,7 @@ cd frontend && npm ci && npm run build && npm run lint
 - **Logo size:** at the user's request the landing header name is 1.8rem (was 1.2rem) with a larger lens; 1.5rem on tablets, 1.08rem on phones.
 - **Checked in the browser:** opening, header, 3D handle in dark and light, sidebar and chat icon, no replay when returning from the workspace, 375 px layout. vitest 16 passed, lint 0 errors, build OK. No component tests for the animation.
 
-### S-2026-12-22h — Audit findings fixed (branch `ui-redesign`, committed and pushed at the user's request)
-- **Intent:** user: "Fix them all".
-- **Amendments** (`src/temporal/amendment_engine.py`): before = the whole numbered section, after = the new wording up to the next instruction (was only the instruction line; Section 3 showed Section 6).
-- **Security** (`src/api/auth.py` `RequestGuardMiddleware`, `src/api/server.py`): requests from other websites refused, admin check and size limits before the body is read, contract ids validated, cache key is a JSON list, answers leave without drafts, passages or raw provider errors (about 500 KB -> 20-30 KB). Vite updated to 8.3.7+, npm audit 0.
-- **Reliability and speed:** circuit breaker always released (`src/rag/resilience.py`, `nvidia_provider.py`), total time limit per reply, linear party search (24,000 characters: 29 s -> 0 s, same scores), answers saved in a background thread, questions no longer wait for an upload, saved answers dropped when a contract is removed, document ids never reused (`src/storage/file_store.py`).
-- **Conversation:** `+` `src/agent/smalltalk.py` (greetings, abilities, loaded contracts, off-topic; no model call), misspelled names corrected, topic follow-ups, reformat chains via `metadata.resolved_query`, "which contracts ..." lists every name, comparison respects one selected contract, CSV amounts kept whole.
-- **Front end:** compare versions and theme button on phones, retry on failed contract loads, honest loading/offline states, amendment card only for the contract answered about, no cross-talk between old and new chats, screen-reader announcement, Escape and focus handling, reduced motion, text contrast at least 4.5:1 for the tokens checked, copy corrected.
-- **Tests:** `+` `tests/test_audit_regressions.py`; pytest 567 passed, 4 skipped (normal order and grouped); vitest 16; lint 0 errors. `tests/test_holdout_benchmark.py` had been running on 3 of 18 contracts when run after `test_api_server.py`; both now load what they need.
-- **Definitions:** a general definition is labelled as such also when the model lists uncited statements (`src/rag/verifier.py`); suite rerun, 567 passed; API restarted on the final code and the demo answers loaded again.
-- **Accuracy check:** sets 3 and 4 asked again (81 q): median 5-6 s, none declined by the checker. The grading model was overloaded, so answers were compared with the graded ones: 72 state the same facts; of 9 read by hand, 1 better, 1 worse, 7 equivalent. Not a new score.
-
-- Archived (verbatim) in [`docs/chronicle_archive/2026-12_session_log.md`](chronicle_archive/2026-12_session_log.md): S-2026-12-22g; S-2026-12-22f; S-2026-12-22e; S-2026-12-22d; S-2026-12-22c; S-2026-12-22b; S-2026-12-22a; S-2026-12-21i; S-2026-12-21h; S-2026-12-21g; S-2026-12-21f; S-2026-12-21e; S-2026-12-21d; S-2026-12-21c; S-2026-12-21b; S-2026-12-21; S-2026-12-19b; S-2026-12-19; S-2026-12-18d; S-2026-12-18c; S-2026-12-18b; S-2026-12-18; S-2026-12-17
+- Archived (verbatim) in [`docs/chronicle_archive/2026-12_session_log.md`](chronicle_archive/2026-12_session_log.md): S-2026-12-22h; S-2026-12-22g; S-2026-12-22f; S-2026-12-22e; S-2026-12-22d; S-2026-12-22c; S-2026-12-22b; S-2026-12-22a; S-2026-12-21i; S-2026-12-21h; S-2026-12-21g; S-2026-12-21f; S-2026-12-21e; S-2026-12-21d; S-2026-12-21c; S-2026-12-21b; S-2026-12-21; S-2026-12-19b; S-2026-12-19; S-2026-12-18d; S-2026-12-18c; S-2026-12-18b; S-2026-12-18; S-2026-12-17
 
 ## 14. Glossary
 | Term | Meaning |
