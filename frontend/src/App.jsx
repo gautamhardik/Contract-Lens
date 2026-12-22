@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AnimatePresence, MotionConfig, motion } from 'motion/react';
+import { AnimatePresence, MotionConfig, motion, useReducedMotion } from 'motion/react';
 
 import { createSseParser } from './services/sse';
 import { API_BASE, apiFetch, errorText, setApiKey, setKeyRequester } from './config/api';
@@ -19,6 +19,18 @@ import PortfolioView from './features/portfolio/PortfolioView';
 const CHAT_STORAGE_KEY = 'contractlens_chat_history';
 const MAX_CHAT_BYTES = 200 * 1024;
 const TABS = ['home', 'chat', 'viewer', 'portfolio'];
+
+// Text of an answer whose contract was removed from the workspace.
+const REMOVED = 'This answer was removed together with its contract.';
+const ASKS_ABOUT_CHANGES = /\bamend(?:ed|ment|ments|s)?\b|\bwhat\s+(?:has\s+|have\s+)?changed\b|\bsupersed/i;
+
+function readTheme() {
+  try {
+    return localStorage.getItem('contractlens_theme') || 'dark';
+  } catch {
+    return 'dark'; // storage blocked by the browser
+  }
+}
 
 const now = () => new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
@@ -58,16 +70,27 @@ export default function App() {
   const [queryLoading, setQueryLoading] = useState(false);
   const [queryInput, setQueryInput] = useState('');
   const [highlightedBlockId, setHighlightedBlockId] = useState(initial.get('block'));
-  const [theme, setTheme] = useState(() => localStorage.getItem('contractlens_theme') || 'dark');
+  const [theme, setTheme] = useState(readTheme);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [confirm, setConfirm] = useState(null);
   const [keyRequest, setKeyRequest] = useState(null);
   const [toasts, setToasts] = useState([]);
   const [role, setRole] = useState(null);
-  // 'ok' | 'starting' (the server is still loading contracts) | 'error'
-  const [loadState, setLoadState] = useState('ok');
+  // 'loading' (first request on its way) | 'ok' | 'starting' (the server is still loading contracts) | 'error' (will retry) |
+  // 'refused' (retrying would not help) | 'down' (the server did not answer)
+  const [loadState, setLoadState] = useState('loading');
 
   const abortRef = useRef(null);
+  // Each question gets a number; a new chat moves it on, so late results of the old
+  // conversation cannot land in the new one.
+  const runRef = useRef(0);
+  const [detailError, setDetailError] = useState(null);
+  const [detailTry, setDetailTry] = useState(0);
+  const [announcement, setAnnouncement] = useState('');
+  const activeTabRef = useRef(initialTab);
+  useEffect(() => {
+    activeTabRef.current = activeTab;
+  }, [activeTab]);
   const retryTimer = useRef(null);
   const canEdit = role === 'admin';
 
@@ -155,7 +178,9 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
-    localStorage.setItem('contractlens_theme', theme);
+    try {
+      localStorage.setItem('contractlens_theme', theme);
+    } catch { /* storage blocked: the theme lasts for this visit */ }
   }, [theme]);
 
   // Persist the conversation (without the bulky trace objects), capped in size.
@@ -170,6 +195,7 @@ export default function App() {
         verified: Boolean(msg.verified),
         meaning_checked: msg.meaning_checked ?? null,
         scoped_contracts: msg.scoped_contracts,
+        resolved_query: msg.resolved_query || null,
         timestamp: msg.timestamp,
       }));
       const serialized = JSON.stringify(saveable);
@@ -205,11 +231,13 @@ export default function App() {
       }
       if (riskRes.ok) setRiskData(await riskRes.json());
       const bad = responses.find((r) => !r.ok);
-      setLoadState(bad ? 'error' : 'ok');
-      if (bad) notify('error', await errorText(bad, 'Some workspace data could not be loaded.'));
+      const willRetry = bad && (bad.status >= 500 || bad.status === 429);
+      setLoadState(!bad ? 'ok' : willRetry ? 'error' : 'refused');
+      if (willRetry) retryTimer.current = setTimeout(() => fetchInitialData(), 15000);
+      if (bad && !willRetry) notify('error', await errorText(bad, 'Some workspace data could not be loaded.'));
     } catch (err) {
       setApiDown(true);
-      setLoadState('ok');
+      setLoadState('down');
       console.error('Failed to connect to backend API:', err);
       retryTimer.current = setTimeout(() => fetchInitialData(), 10000);
     }
@@ -224,24 +252,33 @@ export default function App() {
   useEffect(() => {
     if (!selectedDocId) return undefined;
     let cancelled = false;
+    let timer = null;
+    setDetailError(null);
     (async () => {
       try {
         const res = await apiFetch(`${API_BASE}/api/contracts/${selectedDocId}`);
         if (cancelled) return;
         if (res.ok) setContractDetail(await res.json());
-        else notify('error', await errorText(res, 'This contract could not be opened.'));
+        else {
+          const reason = await errorText(res, 'This contract could not be opened.');
+          if (cancelled) return;
+          setDetailError(res.status === 404 ? 'This contract is no longer in the workspace.' : reason);
+          if (res.status === 503) timer = setTimeout(() => setDetailTry((n) => n + 1), 5000);
+        }
       } catch (err) {
-        if (!cancelled) notify('error', 'This contract could not be opened: the server did not respond.');
+        if (!cancelled) setDetailError('This contract could not be opened: the server did not respond.');
         console.error('Failed to load contract detail:', err);
       }
     })();
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
-  }, [selectedDocId]);
+  }, [selectedDocId, detailTry]);
 
   const loadAmendmentComparison = useCallback(async (docId) => {
     setAmendmentError(null);
+    setAmendmentData(null); // never show the previous contract's comparison
     try {
       const res = await apiFetch(`${API_BASE}/api/amendments/${docId}`);
       if (res.ok) {
@@ -278,10 +315,35 @@ export default function App() {
     });
   };
 
+  const attachComparison = async (docIds, run) => {
+    for (const id of docIds) {
+      try {
+        const res = await apiFetch(`${API_BASE}/api/amendments/${id}`);
+        if (!res.ok) continue;
+        const diff = await res.json();
+        if (runRef.current === run) patchLastBubble({ structured_diff: diff });
+        return;
+      } catch {
+        return; // the answer stands without the card
+      }
+    }
+  };
+
   const handleSendQuery = async (e, manualPrompt = null) => {
     if (e) e.preventDefault();
     const promptText = (manualPrompt || queryInput).trim();
-    if (!promptText || queryLoading) return;
+    if (!promptText) return;
+    if (queryLoading) {
+      // Asked from the palette while an answer is on its way: keep the text.
+      if (manualPrompt) {
+        setQueryInput(promptText);
+        setActiveTab('chat');
+        notify('info', 'Your question is in the box. Send it when the current answer is done.');
+      }
+      return;
+    }
+    const run = ++runRef.current;
+    const live = () => runRef.current === run;
 
     setQueryInput('');
     setActiveTab('chat');
@@ -296,28 +358,16 @@ export default function App() {
     try {
       const scopedDocId = scopedContractIds.length === 1 ? scopedContractIds[0] : null;
 
-      // Questions about amendments also get the structured before/after card.
-      const lower = promptText.toLowerCase();
-      let comparisonObj = null;
-      if (lower.includes('amend') || lower.includes('change') || lower.includes('diff')) {
-        const target = scopedDocId || selectedDocId || contracts[0]?.document_id;
-        if (target) {
-          try {
-            const compRes = await apiFetch(`${API_BASE}/api/amendments/${target}`, { signal: controller.signal });
-            if (compRes.ok) comparisonObj = await compRes.json();
-          } catch (err) {
-            if (err.name === 'AbortError') throw err;
-          }
-        }
-      }
-
       const res = await apiFetch(`${API_BASE}/api/query/stream`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           query: promptText,
-          // Lets "make that a table" / "now as a memo" refer to the last question.
-          previous_query: [...chatHistory].reverse().find((m) => m.role === 'user' && m.content !== promptText)?.content || null,
+          // Lets "make that a table", "what about Beta?" or "and how much notice?" refer to
+          // the last question. The server's completed form of it is used, because the last
+          // message may itself have been a follow-up such as "make that a table".
+          previous_query: [...chatHistory].reverse().find((m) => m.role === 'agent' && m.resolved_query)?.resolved_query
+            || [...chatHistory].reverse().find((m) => m.role === 'user' && m.content !== promptText)?.content || null,
           document_id: scopedDocId,
           document_ids: scopedContractIds.length > 0 ? scopedContractIds : null,
         }),
@@ -326,13 +376,15 @@ export default function App() {
       if (!res.ok) {
         // Quotas (429), busy (503) and other refusals come with a readable reason.
         const reason = await errorText(res, `The server could not answer (HTTP ${res.status}).`);
+        if (!live()) return;
         setChatHistory((prev) => [...prev, { role: 'agent', content: reason, citations: [], grounding_status: 'ERROR', timestamp: now() }]);
         return;
       }
 
+      if (!live()) return;
       setChatHistory((prev) => [...prev, {
         role: 'agent', content: '', citations: [], grounding_status: null,
-        structured_diff: comparisonObj, pending: true, timestamp: now(),
+        pending: true, timestamp: now(),
       }]);
       bubbleAdded = true;
 
@@ -344,6 +396,10 @@ export default function App() {
 
       while (true) {
         const { done, value } = await reader.read();
+        if (!live()) {
+          reader.cancel().catch(() => {});
+          return;
+        }
         const events = done
           ? [...parser.feed(decoder.decode()), ...parser.flush()]
           : parser.feed(decoder.decode(value, { stream: true }));
@@ -366,15 +422,26 @@ export default function App() {
               verified: Boolean(dataObj.metadata?.verified),
               meaning_checked: dataObj.metadata?.meaning_checked ?? null,
               trace: dataObj.trace,
+              resolved_query: dataObj.metadata?.resolved_query || null,
               pending: false,
             });
+            setAnnouncement(`Answer ready. ${(dataObj.answer || fullAnswer).replace(/[*#|>`_-]+/g, ' ').replace(/\s+/g, ' ').slice(0, 300)}`);
+            // A question about what changed also gets the before/after card, for the
+            // contract the answer is about (never just the one open in the viewer).
+            if (ASKS_ABOUT_CHANGES.test(promptText)) {
+              const about = [...new Set([scopedDocId, ...(dataObj.citations || []).map((c) => c.document_id)].filter(Boolean))];
+              attachComparison(about.slice(0, 3), run);
+            }
             const first = dataObj.citations?.[0];
             if (first) {
               // Open the source beside the answer only when there is room for both;
               // on narrower screens the panel would cover the answer.
               if (window.innerWidth > 1100) setActiveEvidenceCitation(first);
-              if (first.document_id) setSelectedDocId(first.document_id);
-              if (first.block_id) setHighlightedBlockId(first.block_id);
+              // Someone reading another contract meanwhile keeps their place.
+              if (first.document_id && activeTabRef.current !== 'viewer') {
+                setSelectedDocId(first.document_id);
+                setHighlightedBlockId(first.block_id || null);
+              }
             }
             finished = true;
           } else if (eventType === 'error') {
@@ -386,6 +453,7 @@ export default function App() {
       }
       if (!finished) failLastBubble('The answer stream ended before the server finished. Please try again.');
     } catch (err) {
+      if (!live()) return;
       if (err.name === 'AbortError') {
         if (bubbleAdded) {
           setChatHistory((prev) => {
@@ -408,16 +476,22 @@ export default function App() {
         setChatHistory((prev) => [...prev, { role: 'agent', content: `Could not reach the server: ${err.message}`, citations: [], grounding_status: 'ERROR', timestamp: now() }]);
       }
     } finally {
-      abortRef.current = null;
-      setQueryLoading(false);
-      setAgentActivityState('idle');
+      if (live()) {
+        abortRef.current = null;
+        setQueryLoading(false);
+        setAgentActivityState('idle');
+      }
     }
   };
 
   const handleStopQuery = () => abortRef.current?.abort();
 
   const startNewChat = () => {
+    runRef.current += 1;
     abortRef.current?.abort();
+    abortRef.current = null;
+    setQueryLoading(false);
+    setAgentActivityState('idle');
     setChatHistory([]);
     setScopedContractIds([]);
     setActiveEvidenceCitation(null);
@@ -457,7 +531,9 @@ export default function App() {
           setPortfolioData(null);
           setRiskData(null);
           setAmendmentData(null);
-          localStorage.removeItem(CHAT_STORAGE_KEY);
+          try {
+            localStorage.removeItem(CHAT_STORAGE_KEY);
+          } catch { /* storage blocked */ }
           startNewChat();
         } catch (err) {
           notify('error', 'The workspace could not be cleared: the server did not respond.');
@@ -485,6 +561,10 @@ export default function App() {
           notify('success', 'Contract removed.');
           setScopedContractIds((prev) => prev.filter((id) => id !== docId));
           if (selectedDocId === docId) setContractDetail(null);
+          // Its text must not stay behind in the saved conversation.
+          setActiveEvidenceCitation((c) => (c?.document_id === docId ? null : c));
+          setChatHistory((prev) => prev.map((m) => (m.role === 'agent' && m.citations?.some((c) => c.document_id === docId)
+            ? { ...m, content: REMOVED, citations: [], structured_diff: null, grounding_status: null, resolved_query: null } : m)));
           setAmendmentData(null);
           fetchInitialData();
         } catch (err) {
@@ -498,6 +578,8 @@ export default function App() {
   const openInViewer = useCallback((docId, blockId = null) => {
     if (docId) setSelectedDocId(docId);
     setHighlightedBlockId(blockId);
+    setAmendmentData(null);
+    setAmendmentError(null);
     setActiveTab('viewer');
   }, []);
 
@@ -519,6 +601,9 @@ export default function App() {
   }, []);
 
   const isHome = activeTab === 'home';
+  const reduceMotion = useReducedMotion();
+  // Nothing to show yet, for a reason other than an empty workspace.
+  const waiting = contracts.length === 0 && loadState !== 'ok';
   const origin = enterOrigin || { x: window.innerWidth / 2, y: window.innerHeight / 2 };
 
   return (
@@ -541,8 +626,8 @@ export default function App() {
               key="workspace"
               className="view-root workspace"
               // The workspace opens like an iris from where the button was pressed.
-              initial={{ clipPath: `circle(0% at ${origin.x}px ${origin.y}px)`, opacity: 0.6 }}
-              animate={{ clipPath: `circle(150% at ${origin.x}px ${origin.y}px)`, opacity: 1 }}
+              initial={reduceMotion ? { opacity: 0 } : { clipPath: `circle(0% at ${origin.x}px ${origin.y}px)`, opacity: 0.6 }}
+              animate={reduceMotion ? { opacity: 1 } : { clipPath: `circle(150% at ${origin.x}px ${origin.y}px)`, opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.9, ease: EASE }}
             >
@@ -561,15 +646,19 @@ export default function App() {
                   activeTab={activeTab}
                   contractsCount={contracts.length}
                   apiDown={apiDown}
+                  waiting={waiting}
                   onOpenPalette={() => setPaletteOpen(true)}
                   onNewChat={handleNewChat}
                   onResetWorkspace={canEdit && contracts.length > 0 ? handleResetWorkspace : null}
                 />
-                {loadState !== 'ok' && (
-                  <div className="statusbar" role="status" data-tone={loadState === 'error' ? 'error' : 'warning'}>
-                    {loadState === 'starting'
-                      ? 'The contracts are still loading. This page will update by itself in a few seconds.'
-                      : 'The contracts could not be loaded right now. Retrying automatically.'}
+                {!['ok', 'loading'].includes(loadState) && (
+                  <div className="statusbar" role="status" data-tone={loadState === 'starting' ? 'warning' : 'error'}>
+                    {{
+                      starting: 'The contracts are still loading. This page will update by itself in a few seconds.',
+                      error: 'The contracts could not be loaded right now. Trying again in a few seconds.',
+                      down: 'The server is not answering. Trying again every few seconds.',
+                      refused: 'The contracts could not be loaded.',
+                    }[loadState]}
                     <button className="btn btn--ghost btn--sm" onClick={fetchInitialData}>Retry now</button>
                   </div>
                 )}
@@ -599,9 +688,13 @@ export default function App() {
                         onOpenInViewer={(c) => openInViewer(c.document_id, c.block_id)}
                         onUploadSuccess={fetchInitialData}
                         canEdit={canEdit}
+                        waiting={waiting}
                       />
                     )}
-                    {activeTab === 'viewer' && (
+                    {activeTab !== 'chat' && waiting && (
+                      <div className="reader__empty"><p>{['starting', 'loading'].includes(loadState) ? 'Loading the contracts…' : 'The contracts are not available right now.'}</p></div>
+                    )}
+                    {activeTab === 'viewer' && !waiting && (
                       <DocumentsView
                         contracts={contracts}
                         selectedDocId={selectedDocId}
@@ -612,6 +705,8 @@ export default function App() {
                           setAmendmentError(null);
                         }}
                         contractDetail={contractDetail && contractDetail.document?.document_id === selectedDocId ? contractDetail : null}
+                        detailError={detailError}
+                        onRetryDetail={() => setDetailTry((n) => n + 1)}
                         highlightedBlockId={highlightedBlockId}
                         amendmentData={amendmentData}
                         amendmentError={amendmentError}
@@ -625,7 +720,7 @@ export default function App() {
                         }}
                       />
                     )}
-                    {activeTab === 'portfolio' && (
+                    {activeTab === 'portfolio' && !waiting && (
                       <PortfolioView
                         portfolioData={portfolioData}
                         riskData={riskData}
@@ -640,6 +735,7 @@ export default function App() {
           )}
         </AnimatePresence>
 
+        <div className="sr-only" role="status" aria-live="polite">{announcement}</div>
         <CommandPalette
           open={paletteOpen}
           onClose={() => setPaletteOpen(false)}

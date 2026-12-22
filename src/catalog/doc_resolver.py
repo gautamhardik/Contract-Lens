@@ -152,6 +152,54 @@ def plausible_documents(query: str, catalog: Any, rel: float = 0.6, max_docs: in
     return candidates if len(candidates) <= max_docs else []
 
 
+def correct_names(query: str, catalog: Any) -> str:
+    """Fix a misspelled contract or party name ("nortwhind" -> "Northwind"), so the right
+    contract is searched and the model does not look for one that does not exist. Only
+    longer words that are nearly a known name, and are not one themselves, are touched."""
+    from difflib import SequenceMatcher
+    docs = dict(getattr(catalog, "documents", {}) or {})
+    parties = dict(getattr(catalog, "parties", {}) or {})
+    known: Dict[str, str] = {}
+    for did, doc in docs.items():
+        for text in [getattr(doc, "filename", "") or "", *(parties.get(did, ()) or ())]:
+            for word in re.findall(r"[A-Za-z]{6,}", text):
+                if word.lower() not in _GENERIC:
+                    known.setdefault(word.lower(), word)
+
+    def fix(m: "re.Match[str]") -> str:
+        word = m.group(0)
+        low = word.lower()
+        if low in known or low in _GENERIC:
+            return word
+        best = max(((SequenceMatcher(None, low, k).ratio(), k) for k in known if k[0] == low[0] and abs(len(k) - len(low)) <= 2),
+                   default=(0.0, ""))
+        return known[best[1]] if best[0] >= 0.88 else word
+
+    return re.sub(r"[A-Za-z]{6,}", fix, query or "")
+
+
+def swap_document(previous: str, new_name: str, catalog: Any) -> Optional[str]:
+    """`previous` asked about another contract: "payment terms in the Acme agreement" and
+    "Beta" -> "payment terms in the Beta agreement". None when it names no contract."""
+    old = resolve_document(previous, catalog)
+    if not old:
+        return None
+    doc = (getattr(catalog, "documents", {}) or {}).get(old)
+    names = _tokens(getattr(doc, "filename", "") or "")
+    for p in (dict(getattr(catalog, "parties", {}) or {}).get(old) or ()):
+        names |= _tokens(p)
+    words = list(re.finditer(r"[A-Za-z0-9][\w&*'\-]*", previous))
+    hits = [i for i, w in enumerate(words) if _tokens(w.group(0)) & names]
+    if not hits:
+        return None
+    first, last = hits[0], hits[0]
+    for i in hits[1:]:  # one run of name words ("Northwind Traders", "Acme-Contoso")
+        if i - last > 2:
+            break
+        last = i
+    return previous[:words[first].start()] + new_name + previous[words[last].end():]
+
+
 _JOINERS = re.compile(r"\b(?:and|vs\.?|versus|with|to|against|between|or|from)\b|[,;:]", re.IGNORECASE)
 
 

@@ -148,8 +148,30 @@ def missing_structure(query: str, answer: str) -> Optional[str]:
     return None
 
 
+_MONEY_HEAD = re.compile(r"^(?:[$\u20ac\u00a3]|US\$|USD\s*)?\s*\d{1,3}$")
+_COMPANY_TAIL = re.compile(r"^(?:Inc|LLC|L\.L\.C|Ltd|Limited|Corp|Co|L\.P|N\.A|S\.A|GmbH|Pty)\b\.?", re.IGNORECASE)
+
+
+def _rejoin(row: List[str]) -> List[str]:
+    """Undo splits a person can see: "$2" "000" "000" is one amount, "Acme" "Inc." one name."""
+    out: List[str] = []
+    for cell in (c.strip() for c in row):
+        if out and re.fullmatch(r"\d{3}(?:\.\d+)?", cell) and _MONEY_HEAD.match(out[-1].split(",")[0]) and (
+                re.fullmatch(r"(?:\D*\d{1,3})(?:,\d{3})*", out[-1])):
+            out[-1] += "," + cell
+        elif out and _COMPANY_TAIL.match(cell):
+            out[-1] += ", " + cell
+        else:
+            out.append(cell)
+    return out
+
+
 def repair_csv(text: str) -> str:
-    """Quote values in ```csv blocks whose commas split them into extra columns."""
+    """Quote values in ```csv blocks whose commas split them into extra columns.
+
+    Amounts and company names are put back together first. What is still too long is
+    joined into the one column that holds sentences; when that is not clear the block is
+    left as the model wrote it, because a tidy table with shifted values is worse."""
     import csv
     import io
 
@@ -158,9 +180,19 @@ def repair_csv(text: str) -> str:
         if len(rows) < 2 or all(len(r) == len(rows[0]) for r in rows):
             return m.group(0)
         n = len(rows[0])
-        rows = [r[:n - 1] + [", ".join(x.strip() for x in r[n - 1:])] if len(r) > n else r + [""] * (n - len(r)) for r in rows]
+        body = [r if len(r) <= n else _rejoin(r) for r in rows[1:]]
+        prose = [i for i, h in enumerate(rows[0]) if re.search(
+            r"terms?\b|descri|detail|note|text|obligation|clause|condition|summary|requirement|meaning|comment|risk|action", h, re.I)]
+        fixed = [rows[0]]
+        for r in body:
+            if len(r) > n:
+                if len(prose) != 1:
+                    return m.group(0)
+                k, extra = prose[0], len(r) - n
+                r = r[:k] + [", ".join(r[k:k + extra + 1])] + r[k + extra + 1:]
+            fixed.append(r + [""] * (n - len(r)))
         out = io.StringIO()
-        csv.writer(out, lineterminator="\n").writerows(rows)
+        csv.writer(out, lineterminator="\n").writerows(fixed)
         return f"```csv\n{out.getvalue()}```"
 
     return re.sub(r"```csv\s*\n(.*?)```", fix, text or "", flags=re.S)

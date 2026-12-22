@@ -264,3 +264,28 @@ def test_verifier_quantities_keep_decimals():
     assert _quantities("late fee of 1.5% per month") != _quantities("late fee of 1% per month")
     assert _quantities("a fee of 1.50%") == _quantities("a fee of 1.5 percent")
     assert _quantities("thirty (30) days") == {("30", "day")}
+
+
+def test_comparison_shows_each_sections_own_new_wording():
+    from src.ingestion.extractor import ContractIntelligenceExtractor
+    from src.temporal.amendment_engine import AmendmentIntelligenceEngine
+    from tests.test_extraction_generalisation import _doc
+
+    def doc(did, name, *text):
+        return _doc(*text).model_copy(update={"document_id": did, "filename": name})
+    parent = doc("p", "Acme Services Agreement.pdf", "1. PRICE.", "Price is set in each order.",
+                 "3. TERM.", "3.1 The term is twelve months.", "3.2 It renews automatically.", "4. NOTICES", "Notices are in writing.")
+    amend = doc("a", "Acme Amendment.pdf", "AMENDMENT TO SERVICES AGREEMENT",
+                "1. Section 1 of the Agreement shall be deleted in its entirety and the following shall be inserted in lieu thereof:",
+                "\u201c1. PRICE. Price is set in the Pricing Schedule.\u201d",
+                "2. Section 3 of the Agreement shall be deleted in its entirety and the following shall be inserted in lieu thereof: \u201c3. TERM.",
+                "The term ends when the savings target is reached.\u201d", "2",
+                "3. Except as set forth herein, the Agreement shall remain in full force and effect.", "IN WITNESS WHEREOF, signed.")
+    docs = {"p": parent, "a": amend}
+    intel = {k: ContractIntelligenceExtractor().extract(d) for k, d in docs.items()}
+    c = AmendmentIntelligenceEngine(docs, intel).compare_versions("a", "p").changes
+    assert [x.section_title for x in c[:2]] == ["PRICE", "TERM"]
+    assert c[0].before_text == "1. PRICE.\nPrice is set in each order." and "Pricing Schedule" in c[0].after_text
+    assert "twelve months" in c[1].before_text and "renews automatically" in c[1].before_text and "Notices" not in c[1].before_text
+    assert c[1].after_text == "3. TERM.\nThe term ends when the savings target is reached."
+    assert "in lieu thereof" not in c[0].after_text + c[1].after_text

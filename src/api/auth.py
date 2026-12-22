@@ -32,12 +32,12 @@ import threading
 import time
 from collections import deque
 from dataclasses import dataclass
-from typing import Deque, Dict, Optional
+from typing import Deque, Dict, List, Optional
 
 from fastapi import HTTPException, Request, Security, status
 from fastapi.security import APIKeyHeader, HTTPAuthorizationCredentials, HTTPBearer
 from starlette.middleware.base import BaseHTTPMiddleware
-from starlette.responses import Response
+from starlette.responses import JSONResponse, Response
 
 API_KEY_HEADER = APIKeyHeader(name="X-API-Key", auto_error=False)
 BEARER_AUTH = HTTPBearer(auto_error=False)
@@ -253,6 +253,86 @@ def require_role(min_role: str):
         return principal
 
     return _dep
+
+
+def _foreign_origin(request: Request, allowed: List[str]) -> bool:
+    """True when a browser says this request comes from another website."""
+    origin = (request.headers.get("origin") or "").rstrip("/").lower()
+    if not origin:
+        return request.headers.get("sec-fetch-site", "").lower() == "cross-site"
+    if origin in allowed:
+        return False
+    hosts = {request.headers.get("host", "").lower(), request.headers.get("x-forwarded-host", "").lower()} - {""}
+    return origin.split("://", 1)[-1] not in hosts
+
+
+class RequestGuardMiddleware:
+    """Checks made before a request body is read.
+
+    - Requests that change something are refused when a browser sends them from another
+      website: a plain form post needs no CORS permission, so CORS alone does not stop it.
+    - Uploads need the admin role up front, and every body has a size limit, so nobody
+      can fill the disk with a request that is refused afterwards."""
+
+    BODY_LIMIT = 256 * 1024
+
+    def __init__(self, app, allowed_origins: Optional[List[str]] = None):
+        self.app = app
+        self.allowed = [o.rstrip("/").lower() for o in (allowed_origins or [])]
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or scope["method"] in ("GET", "HEAD", "OPTIONS"):
+            return await self.app(scope, receive, send)
+        request = Request(scope)
+        path = request.url.path.rstrip("/")
+        if _foreign_origin(request, self.allowed):
+            return await self._refuse(scope, receive, send, 403, "Requests from other websites are not accepted.")
+        limit = self.BODY_LIMIT
+        if path == "/api/contracts/upload":
+            limit = env_int("CONTRACTLENS_MAX_UPLOAD_TOTAL_MB", 100) * 1024 * 1024
+            auth = request.headers.get("authorization", "")
+            bearer = (HTTPAuthorizationCredentials(scheme="Bearer", credentials=auth[7:].strip())
+                      if auth.lower().startswith("bearer ") else None)
+            try:
+                role = authenticate(request, request.headers.get("x-api-key"), bearer).role
+            except HTTPException as exc:
+                return await self._refuse(scope, receive, send, exc.status_code, str(exc.detail))
+            if ROLE_RANK.get(role, 0) < ROLE_RANK["admin"]:
+                return await self._refuse(scope, receive, send, 403, "This action requires the 'admin' role.")
+        too_big = f"The request is too large (limit {limit // 1024} KB)." if limit < 1 << 20 else \
+            f"The upload is too large (limit {limit // (1 << 20)} MB in total)."
+        declared = request.headers.get("content-length", "")
+        if declared.isdigit() and int(declared) > limit:
+            return await self._refuse(scope, receive, send, 413, too_big)
+        seen, started = 0, False
+
+        async def counted():
+            nonlocal seen
+            message = await receive()
+            if message["type"] == "http.request":
+                seen += len(message.get("body") or b"")
+                if seen > limit:
+                    raise _BodyTooLarge()
+            return message
+
+        async def tracked(message):
+            nonlocal started
+            started = started or message["type"] == "http.response.start"
+            await send(message)
+
+        try:
+            await self.app(scope, counted, tracked)
+        except _BodyTooLarge:
+            if not started:
+                await self._refuse(scope, receive, send, 413, too_big)
+
+    @staticmethod
+    async def _refuse(scope, receive, send, code: int, detail: str) -> None:
+        await JSONResponse({"detail": detail}, status_code=code)(scope, receive, send)
+
+
+class _BodyTooLarge(Exception):
+    pass
 
 
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):

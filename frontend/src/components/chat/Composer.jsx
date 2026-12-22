@@ -23,6 +23,8 @@ export default function Composer({
   const [filter, setFilter] = useState('');
   const rootRef = useRef(null);
   const textRef = useRef(null);
+  const filterRef = useRef(null);
+  const toggleRef = useRef(null);
 
   // Grow with the text, up to a limit.
   useEffect(() => {
@@ -38,11 +40,14 @@ export default function Composer({
 
   useEffect(() => {
     if (!pickerOpen) return undefined;
+    filterRef.current?.focus(); // the list opens above its button: move there
     const onDown = (e) => {
       if (rootRef.current && !rootRef.current.contains(e.target)) setPickerOpen(false);
     };
     const onKey = (e) => {
-      if (e.key === 'Escape') setPickerOpen(false);
+      if (e.key !== 'Escape') return;
+      setPickerOpen(false);
+      toggleRef.current?.focus();
     };
     document.addEventListener('mousedown', onDown);
     document.addEventListener('keydown', onKey);
@@ -76,7 +81,7 @@ export default function Composer({
             <div className="scope__head">
               <div className="field">
                 <Search size={14} />
-                <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter contracts…" aria-label="Filter contracts" />
+                <input ref={filterRef} value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter contracts…" aria-label="Filter contracts" />
               </div>
               <button type="button" className="btn btn--ghost btn--sm" onClick={onClearScope} disabled={scopedContractIds.length === 0}>
                 Search all
@@ -86,7 +91,7 @@ export default function Composer({
               {shown.map((c) => {
                 const selected = scopedContractIds.includes(c.document_id);
                 return (
-                  <button type="button" key={c.document_id} className="scope__item" data-selected={selected} onClick={() => onToggleContractScope(c.document_id)}>
+                  <button type="button" key={c.document_id} className="scope__item" data-selected={selected} aria-pressed={selected} onClick={() => onToggleContractScope(c.document_id)}>
                     <span className="scope__check">{selected && <Check size={12} strokeWidth={3} />}</span>
                     <span className="scope__name truncate">{prettyName(c.filename)}</span>
                     <span className="scope__meta mono">{c.contract_type || 'Contract'}</span>
@@ -126,6 +131,8 @@ export default function Composer({
           <button
             type="button"
             className="composer__scope"
+            ref={toggleRef}
+            aria-haspopup="dialog"
             data-testid="scope-picker-toggle-btn"
             data-active={scopedContractIds.length > 0}
             onClick={() => setPickerOpen(!pickerOpen)}

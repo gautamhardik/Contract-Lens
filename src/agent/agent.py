@@ -4,6 +4,7 @@ Provides:
 - ContractAgent: The primary agent entry point orchestrating routing, planning, and execution.
 """
 
+import re
 from typing import Optional, Dict, Any, List
 
 from src.models.canonical import CanonicalDocument
@@ -13,7 +14,8 @@ from src.retrieval.fusion import HybridRRFRetriever
 from src.evidence.resolver import EvidenceResolver
 from src.graph.query import ContractGraphQueryEngine
 from src.rag.generator import GroundedAnswerGenerator, BaseLLMProvider
-from src.agent.models import AgentResponse, AgentRouteCategory
+from src.agent.models import AgentResponse, AgentRouteCategory, AgentTrace
+from src.rag.models import ClaimVerificationStatus
 from src.agent.tools import (
     ToolRegistry,
     SearchContractEvidenceTool,
@@ -41,7 +43,7 @@ SINGLE_CONTRACT_ROUTES = {
 }
 
 _FACT_PATTERNS = (
-    r"governing law|\bgovern(?:s|ed)\b|laws? of (?:the )?state|which state|jurisdiction|choice of law",
+    r"governing law|\blaws?\b|\bgovern(?:s|ed)\b|laws? of (?:the )?state|which state|jurisdiction|choice of law",
     r"effective date|dated as of|commence|start date|take[sn]? effect|\bdate of (?:this|the) (?:agreement|contract)",
     r"expir|initial term|terminat\w* date|end date|renew",
     r"\bparties\b|\bparty\b|who (?:is|are) the|entities|counterpart",
@@ -104,7 +106,15 @@ def plan_comparison(query, document_ids, catalog):
     of the extracted fields, one row per contract."""
     from src.agent.models import ToolCall
     from src.catalog.doc_resolver import named_documents
-    ids = list(document_ids or []) if document_ids and len(document_ids) > 1 else named_documents(query, catalog)
+    # "industry standard" is not a contract, though "Industry" may be in a party's name.
+    text = re.sub(r"(?i)\bindustry(?:[\s-]+(?:standards?|practice|norms?|average))?\b|\bmarket\s+(?:standards?|practice|terms?)\b", " ", query)
+    ids = list(document_ids or [])
+    if len(ids) < 2:
+        ids += [d for d in named_documents(text, catalog) if d not in ids]
+    others = re.search(r"(?i)\b(?:all|every|each|other|rest|across)\b[^?.]*\b(?:contracts?|agreements?|ones|documents?)\b|\bthe\s+(?:others|rest)\b", query)
+    if len(ids) == 1 and not others:
+        return [ToolCall(tool_name="search_contract_evidence", call_id="call_search_1",
+                         arguments={"query": query, "top_k": 8, "filter_doc_ids": ids})]
     if 2 <= len(ids) <= 3:
         calls = []
         for i, did in enumerate(ids, 1):
@@ -184,6 +194,17 @@ class ContractAgent:
             except Exception:
                 catalog = None
 
+        from src.agent.smalltalk import reply
+        chat = reply(query, catalog)
+        if chat is not None:
+            return AgentResponse(
+                query=query, answer=chat, grounding_status=ClaimVerificationStatus.GENERAL_KNOWLEDGE, citations=[],
+                trace=AgentTrace(query=query, route=AgentRouteCategory.UNANSWERABLE, steps=[], total_latency_ms=0.0, total_tool_calls=0),
+                metadata={"answer_mode": "assistant", "verified": False, "answers_question_checked": False})
+        if catalog is not None:
+            from src.catalog.doc_resolver import correct_names
+            query = correct_names(query, catalog)
+
         # 1. Deterministic Query Understanding
         target_doc = document_id or (document_ids[0] if document_ids and len(document_ids) == 1 else None)
         understanding = ContractQueryUnderstander.analyze_query(
@@ -229,11 +250,16 @@ class ContractAgent:
         # 3. Plan Tool Invocations
         plan_calls = self.planner.plan(query, route, route_params)
         plan_calls = add_fact_lookup(query, plan_calls, route_params)
+        comparing = False
         if route == AgentRouteCategory.COMPARISON_QUERY:
-            plan_calls = plan_comparison(query, document_ids, catalog)
+            selected = document_ids or ([document_id] if document_id else None)
+            plan_calls = plan_comparison(query, selected, catalog)
             comparing = True
-        else:
-            comparing = False
+            if len(plan_calls) == 1 and plan_calls[0].tool_name == "search_contract_evidence":
+                # Only one contract is involved: an ordinary question about it.
+                only = plan_calls[0].arguments["filter_doc_ids"]
+                route_params["filter_doc_ids"], route_params["document_id"] = only, only[0]
+                plan_calls, comparing = add_fact_lookup(query, plan_calls, route_params), False
         # Structured tools (obligations, timeline, amendments) only cover what the
         # extractors recognised; always add a clause search scoped to the same
         # contract(s) so the answer can cite the actual text.

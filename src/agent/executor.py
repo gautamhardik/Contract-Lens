@@ -7,6 +7,7 @@ Enforces execution invariants:
 4. Controlled grounding bridge: Synthesizes final answers exclusively through grounded answer generation
 """
 
+import re
 import time
 from typing import List, Dict, Any, Optional
 
@@ -22,7 +23,7 @@ from src.agent.models import (
     AgentResponse,
     AgentRouteCategory,
 )
-from src.agent.tools import ToolRegistry, BuildGroundedAnswerArgs
+from src.agent.tools import ToolRegistry, BuildGroundedAnswerArgs, _block_text
 from src.graph.query import QueryResultItem
 
 
@@ -58,6 +59,55 @@ def merge_grounding_spans(accumulated_spans: List[EvidenceSpan], passage_spans: 
         seen_passage.add(key)
         merged.append(sp)
     return merged
+
+
+_LIST_TITLES = {
+    "contracts_with_renewal": ("renew automatically", "renews automatically"),
+    "contracts_with_termination_notice": ("state a termination notice period", "states a termination notice period"),
+    "contracts_with_governing_law": ("state a governing law", "states a governing law"),
+}
+
+
+def _contract_list(query: str, call: ToolCall, res: ToolResult, context: Any = None):
+    """"Which contracts renew automatically?" -> every contract by name, with its clause.
+
+    A list of names comes straight from the extracted facts: the model tended to count
+    them ("nine contracts") and leave the names out. None for other lookups, or when the
+    question also asks for a format or an explanation."""
+    kind = call.arguments.get("query_type")
+    items = res.output if isinstance(res.output, list) else []
+    if kind not in _LIST_TITLES or not items or not isinstance(items[0], QueryResultItem):
+        return None
+    from src.rag.formats import format_instruction
+    if format_instruction(query) or re.search(r"\b(?:why|how|explain|risk)\b", query, re.IGNORECASE):
+        return None
+    rows, citations = {}, []
+    for it in items:
+        if it.contract_id not in rows:
+            rows[it.contract_id] = it
+            ev = it.evidence
+            if ev:
+                citations.append(EvidenceCitation(document_id=ev.document_id, filename=ev.filename, page_number=ev.page_number,
+                                                  block_id=ev.block_id, bbox=ev.bbox, is_valid=True,
+                                                  snippet=_block_text(context, ev) or str(it.matched_value or "")))
+    many, one = _LIST_TITLES[kind]
+    param = call.arguments.get("param")
+    if kind == "contracts_with_governing_law" and param:
+        many, one = f"are governed by {param} law", f"is governed by {param} law"
+    n = len(rows)
+    lines = []
+    for it in rows.values():
+        name = re.sub(r"\.pdf$", "", it.contract_filename or it.contract_id, flags=re.IGNORECASE)
+        page = f" (page {it.evidence.page_number})" if it.evidence else ""
+        detail = ""
+        if kind == "contracts_with_termination_notice":
+            detail = f": {it.matched_value} days"
+        elif kind == "contracts_with_governing_law" and not param:
+            detail = f": {it.matched_value}"
+        lines.append(f"- **{name}**{detail}{page}")
+    text = (f"**{n} contract{'s' if n != 1 else ''} {many if n != 1 else one}:**\n\n" + "\n".join(lines)
+            + "\n\nThis list comes from the clauses the app recognised. A contract that words it unusually may be missing.")
+    return text, citations
 
 
 def _merge_bundles(first: Optional[EvidenceBundle], second: EvidenceBundle) -> EvidenceBundle:
@@ -253,6 +303,19 @@ class AgentExecutor:
                           "answers_question_checked": False, "verified": False}
                 )
 
+            listed = _contract_list(query, call, res, context)
+            if listed is not None and len(plan_calls) == 1:
+                answer_text, list_citations = listed
+                steps.append(AgentStep(step_number=step_number, tool_call=call, result=res))
+                return AgentResponse(
+                    query=query, answer=answer_text,
+                    grounding_status=ClaimVerificationStatus.PARTIALLY_SUPPORTED, citations=list_citations,
+                    trace=AgentTrace(query=query, route=route, steps=steps, total_tool_calls=len(steps),
+                                     total_latency_ms=(time.perf_counter() - start_exec) * 1000.0),
+                    is_insufficient_evidence=False,
+                    metadata={"total_steps": len(steps), "answer_mode": "structured",
+                              "answers_question_checked": False, "verified": False})
+
             # Check specific tool outputs
             if isinstance(res.output, EvidenceBundle):
                 active_bundle = _merge_bundles(active_bundle, res.output)
@@ -385,7 +448,9 @@ class AgentExecutor:
                     "I could not verify an answer against the contract text, so none is shown. "
                     "The closest clauses found are cited below for you to review."
                     if final_grounded.citations else
-                    "I could not verify an answer against the contract text, so none is shown."
+                    # Nothing cited at all: usually the question is not about these contracts.
+                    "I couldn't find an answer to that in the loaded contracts. Try naming the contract, or ask about "
+                    "a term such as payment, notice, renewal, liability or governing law."
                 )
             return AgentResponse(
                 query=query,

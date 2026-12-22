@@ -21,6 +21,8 @@ from fastapi.testclient import TestClient
 
 @pytest.fixture(scope="module")
 def api_client():
+    if len(state.documents) < 18:  # another test module may have loaded only a few
+        state.is_loaded = False
     load_corpus_state()
     return TestClient(app)
 

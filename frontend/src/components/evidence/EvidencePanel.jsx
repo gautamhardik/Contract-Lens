@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { X, ArrowUpRight, FileText, MapPin } from 'lucide-react';
 import { EASE, prettyName } from '../../lib/ui';
@@ -32,6 +33,16 @@ function PageMap({ bbox }) {
 
 /** Side sheet showing the passage behind a citation, and where it sits on the page. */
 export default function EvidencePanel({ citation, contracts = [], onClose, onOpenInViewer }) {
+  // Escape closes the panel, unless a dialog on top of it is handling the key.
+  useEffect(() => {
+    if (!citation) return undefined;
+    const onKey = (e) => {
+      if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('[role="dialog"]')) onClose?.();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [citation, onClose]);
+
   const bbox = citation?.bounding_box || citation?.bbox;
   const contract = citation ? contracts.find((c) => c.document_id === citation.document_id) : null;
   const docName = prettyName(contract?.filename || citation?.filename || citation?.document_id || 'Contract');

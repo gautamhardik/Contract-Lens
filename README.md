@@ -53,7 +53,7 @@ Ask for a form and the answer uses it, built only from the contract text (`src/r
 | email / letter, slides, CSV / JSON | a draft with placeholders, a slide outline, a fenced data block |
 | "… in Spanish" (and 18 other languages) | the answer in that language; claims stay in the contract's language so they can still be checked |
 
-Follow-ups reuse the previous question: after an answer, "make that a table", "now as a memo" or the **Reformat** buttons under the answer re-ask it in the new form (`previous_query` in `POST /api/query`). Search ignores the format words, so "draft a memo on whether X can terminate" searches for "whether X can terminate".
+Follow-ups reuse the previous question: after an answer, "make that a table", "now as a memo" or the **Reformat** buttons under the answer re-ask it in the new form (`previous_query` in `POST /api/query`). Each answer returns the completed question (`metadata.resolved_query`), and sending that back keeps a chain of follow-ups on topic: "what about Beta?" asks the same question about Beta, "and how much notice?" stays in the contract just discussed. Search ignores the format words, so "draft a memo on whether X can terminate" searches for "whether X can terminate".
 
 ### Models
 
@@ -126,6 +126,8 @@ Production requires `CONTRACTLENS_API_KEYS` (`key:role` pairs; roles `viewer`, `
 - Public demo limits: questions are limited per visitor (`CONTRACTLENS_QUERY_RATE_LIMIT` 6/min, `CONTRACTLENS_QUERY_DAILY_LIMIT` 100/day) and for the whole site (`CONTRACTLENS_QUERY_GLOBAL_DAILY_LIMIT` 1,500/day), because every question spends the shared free model quota; answers served from the cache and admin keys do not count. At most `CONTRACTLENS_MAX_CONCURRENT_QUERIES` (4) questions run at once; Stop or closing the page ends the remaining model calls. Adding, removing and clearing contracts need an admin key, entered with the key button in the app's sidebar.
 - If NVIDIA's chat API cannot answer and `OPENROUTER_API_KEY` is set, the same question goes to OpenRouter (default: the free version of the same NVIDIA model; it has its own circuit breaker). The answer is credited to the provider that wrote it, and `/api/health` lists the backup. OpenRouter's free tier allows 50 requests a day, so it covers outages, not regular traffic.
 - If the embeddings service is down, search uses the offline LSA method and retries every 10 minutes (`/api/health` → `dense_retrieval` says which is in use). An outage is never cached as "no vector".
+- Request checks (`RequestGuardMiddleware`): changes sent by a browser from another website are refused, uploads need the admin role before their body is read, and bodies are limited (`CONTRACTLENS_MAX_UPLOAD_TOTAL_MB` 100 for uploads, 256 KB otherwise). Answers leave the server without drafts, passages searched or raw provider errors.
+- Local document ids are remembered in `Data/uploads/.state/document_ids.json` and never reused.
 - API reference: `/docs` (Swagger) and `/redoc` are public on purpose; they show the endpoints, not data.
 - Runbooks and alert thresholds: [`docs/OPERATIONS.md`](docs/OPERATIONS.md)
 

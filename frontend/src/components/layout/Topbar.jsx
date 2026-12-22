@@ -6,7 +6,7 @@ const TITLES = {
   portfolio: { title: 'Portfolio', hint: 'Everything across your agreements' },
 };
 
-export default function Topbar({ activeTab, contractsCount, apiDown, onOpenPalette, onNewChat, onResetWorkspace }) {
+export default function Topbar({ activeTab, contractsCount, apiDown, waiting = false, onOpenPalette, onNewChat, onResetWorkspace }) {
   const meta = TITLES[activeTab] || TITLES.chat;
   return (
     <header className="topbar">
@@ -30,7 +30,7 @@ export default function Topbar({ activeTab, contractsCount, apiDown, onOpenPalet
         ) : (
           <span className="badge" title="Contracts loaded in this workspace">
             <span className="dot" style={{ color: contractsCount ? 'var(--signal-success)' : 'var(--text-faint)' }} />
-            {contractsCount} {contractsCount === 1 ? 'contract' : 'contracts'}
+            {waiting ? 'Loading' : `${contractsCount} ${contractsCount === 1 ? 'contract' : 'contracts'}`}
           </span>
         )}
         {onResetWorkspace && (

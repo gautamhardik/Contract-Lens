@@ -1,4 +1,5 @@
 const LABELS = {
+  reading: 'Reading your question',
   understanding: 'Reading your question',
   planning: 'Planning the search',
   investigating: 'Searching the contracts',

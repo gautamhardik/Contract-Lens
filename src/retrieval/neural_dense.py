@@ -107,7 +107,11 @@ class NvidiaEmbeddingRetriever(BaseDenseRetriever):
         for attempt in range(1, attempts + 1):
             try:
                 resilience.embedding_breaker.before_call()
-                timeout = resilience.call_timeout(self.timeout)
+                try:
+                    timeout = resilience.call_timeout(self.timeout)
+                except resilience.DeadlineExceeded:
+                    resilience.embedding_breaker.release_trial()
+                    raise
             except (resilience.CircuitOpenError, resilience.DeadlineExceeded) as e:
                 self._metric("skipped", 0.0)
                 raise EmbeddingUnavailableError(str(e)) from e
@@ -124,6 +128,7 @@ class NvidiaEmbeddingRetriever(BaseDenseRetriever):
                 if e.code not in resilience.RETRYABLE_STATUS and not _is_outage(detail):
                     # The endpoint answered but refused this input (for example a passage
                     # it cannot embed): not a sign that the service is down.
+                    resilience.embedding_breaker.record_success()
                     raise EmbeddingUnavailableError(f"HTTP {e.code}: {detail}") from e
                 resilience.embedding_breaker.record_failure()
                 error = EmbeddingUnavailableError(f"HTTP {e.code}: {detail}", transient=True)

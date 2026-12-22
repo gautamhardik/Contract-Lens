@@ -664,7 +664,14 @@ class ContractIntelligenceExtractor:
                 continue
 
             # Try corporate designation pattern first
-            cand_matches = re.findall(rf'([A-Za-z0-9\*\.\'\-]+(?:\s+[A-Za-z0-9\*\.\'\-]+)*?,\s*{corp_suffix}|[A-Za-z0-9\*\.\'\-]+(?:\s+[A-Za-z0-9\*\.\'\-]+)*?\s+{corp_suffix})', t, re.IGNORECASE)
+            # Find each company suffix, then read the words before it. (One pattern for
+            # "words + suffix" retried from every word: 24,000 characters took 29 s.)
+            cand_matches, done = [], 0
+            for sm in re.finditer(rf"(?:,\s*|\s+){corp_suffix}", t, re.IGNORECASE):
+                lead = re.search(r"[A-Za-z0-9*.'\-]+(?:\s+[A-Za-z0-9*.'\-]+)*$", t[max(done, sm.start() - 200):sm.start()])
+                if lead:
+                    cand_matches.append(lead.group(0) + sm.group(0))
+                    done = sm.end()
             found_names = []
             for raw_cand in cand_matches:
                 # Keep only the name: drop a leading sentence up to "by and between", stray

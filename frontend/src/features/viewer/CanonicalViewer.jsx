@@ -5,7 +5,7 @@ import {
   Trash2, GitCompareArrows, MessagesSquare, ArrowLeft, Loader2,
 } from 'lucide-react';
 import AmendmentDiff from '../../components/amendments/AmendmentDiff';
-import { EASE, isAmendmentName, prettyName } from '../../lib/ui';
+import { EASE, isAmendmentName, prettyName, scrollBehavior } from '../../lib/ui';
 
 /** Text with every occurrence of `query` wrapped in <mark>. Builds elements, never HTML. */
 function Highlighted({ text, query }) {
@@ -30,7 +30,7 @@ function isHeading(b) {
 }
 
 export default function CanonicalViewer({
-  contractDetail, loading, highlightedBlockId, amendmentData, amendmentError, onCompareAmendment, onDeleteContract, onAsk,
+  contractDetail, loading, error = null, onRetry, highlightedBlockId, amendmentData, amendmentError, onCompareAmendment, onDeleteContract, onAsk,
 }) {
   const [mode, setMode] = useState('pages'); // 'pages' | 'compare'
   const [comparing, setComparing] = useState(false);
@@ -46,7 +46,7 @@ export default function CanonicalViewer({
   useEffect(() => {
     if (!highlightedBlockId || !doc || mode !== 'pages') return undefined;
     const id = requestAnimationFrame(() => {
-      document.getElementById(`block-${highlightedBlockId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      document.getElementById(`block-${highlightedBlockId}`)?.scrollIntoView({ behavior: scrollBehavior(), block: 'center' });
     });
     return () => cancelAnimationFrame(id);
   }, [highlightedBlockId, doc, mode]);
@@ -82,7 +82,13 @@ export default function CanonicalViewer({
   if (!contractDetail) {
     return (
       <div className="reader__empty">
-        {loading ? (
+        {error ? (
+          <>
+            <FileText size={22} />
+            <p role="alert">{error}</p>
+            {onRetry && <button className="btn btn--ghost btn--sm" onClick={onRetry}>Try again</button>}
+          </>
+        ) : loading ? (
           <><Loader2 size={22} className="spin" /><p>Opening the contract…</p></>
         ) : (
           <>
@@ -111,7 +117,7 @@ export default function CanonicalViewer({
   };
 
   const jumpTo = (pageNumber) => {
-    document.getElementById(`page-${pageNumber}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    document.getElementById(`page-${pageNumber}`)?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
   };
 
   return (

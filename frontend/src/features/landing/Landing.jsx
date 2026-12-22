@@ -5,7 +5,7 @@ import {
   ArrowRight, ArrowDown, Moon, Sun, UploadCloud, MessageSquareText, ScanSearch,
   Quote, GitCompareArrows, CalendarClock, ShieldAlert, LayoutDashboard, ScanText, FileText, Check,
 } from 'lucide-react';
-import { CountUp, EASE, hasWebGL, riseIn, spotlightMove, stagger } from '../../lib/ui';
+import { CountUp, EASE, hasWebGL, riseIn, spotlightMove, stagger, scrollBehavior } from '../../lib/ui';
 
 const LensScene = lazy(() => import('./LensScene'));
 
@@ -14,7 +14,7 @@ const STEPS = [
     icon: UploadCloud,
     kicker: '01 · Add',
     title: 'Drop in your contracts',
-    body: 'PDFs are read page by page. Every paragraph keeps its page number and its position on the page. Scanned pages go through OCR first.',
+    body: 'PDFs are read page by page. Every paragraph keeps its page number and its position on the page. Scanned pages can be read with OCR when it is set up.',
   },
   {
     icon: MessageSquareText,
@@ -34,7 +34,7 @@ const FEATURES = [
   {
     icon: Quote, size: 'wide', tone: 'evidence',
     title: 'Answers that show their source',
-    body: 'Every answer carries citations to the clause and page. If the contracts do not say, it tells you that instead of guessing.',
+    body: 'Answers about your contracts cite the clause and page. If the contracts do not say, it tells you that instead of guessing.',
     visual: 'citation',
   },
   {
@@ -61,7 +61,7 @@ const FEATURES = [
   {
     icon: ScanText,
     title: 'Scanned PDFs too',
-    body: 'Image-only pages are read with OCR and stay citable to the page.',
+    body: 'With an OCR key, image-only pages are read too and stay citable to the page.',
   },
 ];
 
@@ -182,7 +182,7 @@ export default function Landing({ stats, theme, onToggleTheme, onEnter }) {
   useEffect(() => {
     const wrapper = scroller.current;
     if (!wrapper) return undefined;
-    const lenis = new Lenis({ wrapper, content: content.current, lerp: 0.085, autoRaf: true });
+    const lenis = reduce ? null : new Lenis({ wrapper, content: content.current, lerp: 0.085, autoRaf: true });
     const update = () => {
       const max = wrapper.scrollHeight - wrapper.clientHeight;
       progress.current = max > 0 ? wrapper.scrollTop / max : 0;
@@ -192,28 +192,28 @@ export default function Landing({ stats, theme, onToggleTheme, onEnter }) {
       const nearEnd = max > 0 ? Math.max(0, (wrapper.scrollTop - (max - wrapper.clientHeight)) / wrapper.clientHeight) : 0;
       wrapper.style.setProperty('--scene-opacity', String(1 - 0.5 * past + 0.5 * Math.min(1, nearEnd)));
     };
-    lenis.on('scroll', update);
+    lenis?.on('scroll', update);
     wrapper.addEventListener('scroll', update, { passive: true });
     update();
     wrapper.__lenis = lenis;
     return () => {
       wrapper.removeEventListener('scroll', update);
-      lenis.destroy();
+      lenis?.destroy();
     };
-  }, []);
+  }, [reduce]);
 
   const scrollToId = (id) => {
     const el = document.getElementById(id);
     const lenis = scroller.current?.__lenis;
     if (el && lenis) lenis.scrollTo(el, { offset: -70 });
-    else if (el) el.scrollIntoView({ behavior: 'smooth' });
+    else if (el) el.scrollIntoView({ behavior: scrollBehavior() });
   };
 
   const numbers = [
     { label: 'contracts indexed', value: stats?.total_contracts ?? 0 },
     { label: 'pages read', value: stats?.total_pages ?? 0 },
     { label: 'obligations found', value: stats?.total_obligations ?? 0 },
-    { label: 'dated milestones', value: stats?.total_events ?? 0 },
+    { label: 'dates and notice windows', value: stats?.total_events ?? 0 },
   ];
   const hasStats = Boolean(stats && stats.total_contracts);
 

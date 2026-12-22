@@ -19,6 +19,7 @@ OpenAI-compatible API, with OPENROUTER_* settings and its own circuit breaker.
 
 from __future__ import annotations
 
+import http.client
 import json
 import logging
 import os
@@ -182,8 +183,18 @@ class NvidiaNIMProvider(BaseLLMProvider):
             },
             method="POST",
         )
-        with urllib.request.urlopen(req, timeout=timeout or self.timeout_seconds) as resp:
-            return json.loads(resp.read().decode("utf-8"))
+        limit = timeout or self.timeout_seconds
+        end = time.monotonic() + limit
+        with urllib.request.urlopen(req, timeout=limit) as resp:
+            # The socket timeout restarts with every byte; this is the limit for the whole reply.
+            if not isinstance(resp, http.client.HTTPResponse):
+                return json.loads(resp.read().decode("utf-8"))
+            parts = []
+            while piece := resp.read1(65536):
+                parts.append(piece)
+                if time.monotonic() > end:
+                    raise TimeoutError("the reply took too long")
+            return json.loads(b"".join(parts).decode("utf-8"))
 
     def generate(self, system_prompt: str, user_prompt: str, purpose: str = "answer",
                  thinking: Optional[bool] = None, max_seconds: Optional[float] = None) -> str:
@@ -224,7 +235,11 @@ class NvidiaNIMProvider(BaseLLMProvider):
             payload["model"] = self.model_name
             try:
                 self.breaker.before_call()
-                timeout = resilience.call_timeout(min(self.timeout_seconds, max_seconds or self.timeout_seconds))
+                try:
+                    timeout = resilience.call_timeout(min(self.timeout_seconds, max_seconds or self.timeout_seconds))
+                except resilience.DeadlineExceeded:
+                    self.breaker.release_trial()
+                    raise
             except (resilience.CircuitOpenError, resilience.DeadlineExceeded) as ex:
                 if m:
                     m.record_llm_call(purpose, self.model_name, "skipped", 0.0, error=str(ex))
@@ -268,9 +283,10 @@ class NvidiaNIMProvider(BaseLLMProvider):
                 last_error = f"HTTP {he.code}: {detail}"
                 if m:
                     m.record_llm_call(purpose, self.model_name, f"http_{he.code}", elapsed, error=last_error)
+                if he.code not in resilience.RETRYABLE_STATUS:
+                    self.breaker.record_success()  # the service itself answered
                 logger.warning("%s %s (attempt %d/%d, model %s)", self.LABEL, last_error, attempt, self.max_retries, self.model_name)
                 if he.code in (404, 410):  # model retired or unknown: try the next one now
-                    self.breaker.record_success()  # the endpoint itself answered
                     if self._fail_over(payload["model"], f"HTTP {he.code}"):
                         attempt = 0
                         continue

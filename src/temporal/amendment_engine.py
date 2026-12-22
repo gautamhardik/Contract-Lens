@@ -25,6 +25,104 @@ def _section_ref(sec_key: str) -> "re.Pattern[str]":
     return re.compile(rf"(?:\bSection\s+{k}(?!\d)(?!\.\d)|^\s*{k}(?:\.(?!\d)|\s))", re.IGNORECASE)
 
 
+_NOISE_TYPES = {"sec_noise", "exhibit_marker", "header", "footer", "page_number"}
+_FOOTNOTE = re.compile(r"^(?:\[\*+\]\s*)*Information in this section has been omitted|^\d{1,4}$|^Page\s+\d+", re.IGNORECASE)
+_SECTION_START = re.compile(r"^[\"\u201c\u201d]?(?:Section\s+|Article\s+)?(\d{1,2}(?:\.\d{1,3})*)\.?\s+(?=[\"\u201cA-Z])", re.IGNORECASE)
+_CLOSING = re.compile(r"\bIN WITNESS WHEREOF\b|\bremain\s+(?:unchanged\s+and\s+)?in\s+full\s+force\s+and\s+effect", re.IGNORECASE)
+# What precedes the new wording: "... and the following shall be inserted in lieu thereof:"
+_LEAD_IN = re.compile(r"^.{0,400}?(?:in\s+lieu\s+thereof|as\s+follows|the\s+following(?:\s+\w+){0,6}?(?:\s*\([^)]*\))?|replaced\s+(?:by|with))\s*:\s*", re.IGNORECASE | re.DOTALL)
+_MAX_TEXT = 4000
+
+
+def _flow(doc: CanonicalDocument) -> List[CanonicalBlock]:
+    """The contract's own text in reading order: no page furniture or filing footnotes."""
+    out = []
+    for page in doc.pages:
+        for b in sorted(page.blocks, key=lambda x: x.reading_order):
+            kind = getattr(b.block_type, "value", str(b.block_type)).lower()
+            text = (b.normalized_text or "").strip()
+            if text and kind not in _NOISE_TYPES and not _FOOTNOTE.search(text):
+                out.append(b)
+    return out
+
+
+def _clip(parts: List[str]) -> str:
+    text = "\n".join(p.strip() for p in parts if p and p.strip())
+    return text if len(text) <= _MAX_TEXT else text[:_MAX_TEXT].rsplit(" ", 1)[0] + " [... continues in the document]"
+
+
+def _section_text(blocks: List[CanonicalBlock], key: str) -> Tuple[Optional[CanonicalBlock], Optional[str]]:
+    """A whole numbered section: its heading block and everything up to the next section
+    that is not part of it. A table of contents lists the number too, so the longest
+    candidate wins."""
+    want = tuple(int(x) for x in key.split("."))
+    best: Tuple[Optional[CanonicalBlock], Optional[str]] = (None, None)
+    for i, b in enumerate(blocks):
+        m = _SECTION_START.match(b.normalized_text.strip())
+        if not m or m.group(1) != key:
+            continue
+        parts = [b.normalized_text]
+        for nxt in blocks[i + 1:]:
+            n = _SECTION_START.match(nxt.normalized_text.strip())
+            if n:
+                num = tuple(int(x) for x in n.group(1).split("."))
+                # a later number; a smaller one is a list inside this section
+                if num[:len(want)] != want and num > want and num[0] <= want[0] + 5:
+                    break
+            if "IN WITNESS WHEREOF" in nxt.normalized_text:
+                break
+            parts.append(nxt.normalized_text)
+            if sum(map(len, parts)) > _MAX_TEXT:
+                break
+        text = _clip(parts)
+        if best[1] is None or len(text) > len(best[1]):
+            best = (b, text)
+    return best
+
+
+def _title_of(text: Optional[str], key: str) -> Optional[str]:
+    m = re.search(rf"(?:^|[\"\u201c])\s*(?:Section\s+)?{re.escape(key)}\.?\s+([A-Z][A-Za-z&,/ '\-]{{2,60}}?)\s*(?:[.:\n\"\u201d]|$)", text or "")
+    return m.group(1).strip() if m else None
+
+
+def _new_wording(blocks: List[CanonicalBlock], block_id: str, section: str) -> Optional[str]:
+    """The text an amendment puts in place of (or adds to) `section`: from its instruction
+    to the next instruction, the closing clause or the signatures."""
+    from src.ingestion.extractor import ContractIntelligenceExtractor as X
+    at = next((i for i, b in enumerate(blocks) if b.block_id == block_id), None)
+    if at is None:
+        return None
+    norm = lambda x: re.sub(r"\s+", "", x).lower()
+    parts: List[str] = []
+    for i, b in enumerate(blocks[at:]):
+        t = b.normalized_text
+        marks = sorted((m.start(), m.group(1)) for rx in (X.AMEND_REPLACE, X.AMEND_ADD) for m in rx.finditer(t))
+        if i == 0:
+            start = next((p for p, sec in marks if norm(sec) == norm(section)), None)
+            if start is None:
+                return None
+            end = min((p for p, _ in marks if p > start), default=len(t))
+            parts.append(t[start:end])
+            if end < len(t):
+                break
+            continue
+        stop = min([p for p, _ in marks] + [m.start() for m in [_CLOSING.search(t)] if m], default=None)
+        if stop is not None:
+            head = re.sub(r"(?:^|\s)\(?\w{1,3}[.)]\s*$", "", t[:stop])  # "4." belongs to the next instruction
+            # a closing sentence starts before its "remain in full force" words
+            if not marks:
+                head = head[:max(head.rfind(". "), 0)]
+            if not re.fullmatch(r"\W*\w{0,3}\W*", head):  # more than a stray "5"
+                parts.append(head)
+            break
+        parts.append(t)
+        if sum(map(len, parts)) > _MAX_TEXT:
+            break
+    text = "\n".join(p for p in parts if p.strip())
+    new = _LEAD_IN.sub("", text, count=1).strip()
+    return _clip([new.strip("\u201c\u201d\" \n")]) if new else None
+
+
 class AmendmentIntelligenceEngine:
     """Deterministic comparison engine analyzing contractual amendments against parent agreements."""
 
@@ -127,18 +225,8 @@ class AmendmentIntelligenceEngine:
 
         changes: List[StructuredAmendmentChange] = []
 
-        # Find parent blocks by section number lookup
-        parent_section_blocks: Dict[str, List[CanonicalBlock]] = {}
-        for p in parent_doc.pages:
-            for b in p.blocks:
-                t = b.normalized_text
-                # Look for section headers (e.g., "1.2 Price", "3. TERM", "6. PAYMENT", "15.4 Insurance")
-                m = re.match(r'^(?:Section\s+)?([0-9\.]+)\b(?:\s+([A-Za-z\s]+))?', t.strip(), re.IGNORECASE)
-                if m:
-                    sec_num = m.group(1).rstrip('.')
-                    if sec_num not in parent_section_blocks:
-                        parent_section_blocks[sec_num] = []
-                    parent_section_blocks[sec_num].append(b)
+        parent_flow = _flow(parent_doc)
+        amend_flow = _flow(amend_doc) if amend_doc else []
 
         # Process each amendment fact from intelligence
         change_idx = 1
@@ -159,36 +247,23 @@ class AmendmentIntelligenceEngine:
             before_text = None
             sec_title = "General"
 
-            if sec_key in parent_section_blocks:
-                matched_blocks = parent_section_blocks[sec_key]
-                first_b = matched_blocks[0]
-                parent_ev = first_b.to_evidence_ref(parent_doc.filename)
-                before_text = first_b.normalized_text
-                title_m = re.match(r'^(?:Section\s+)?[0-9\.]+\s+([A-Za-z\s]+)', first_b.normalized_text)
-                if title_m:
-                    sec_title = title_m.group(1).strip()
-            elif sec_key != "general":
-                # Fallback search across parent blocks
-                sec_rx = _section_ref(sec_key)
-                for p in parent_doc.pages:
-                    for b in p.blocks:
-                        if sec_rx.search(b.normalized_text):
-                            parent_ev = b.to_evidence_ref(parent_doc.filename)
-                            before_text = b.normalized_text
-                            sec_title = f"Section {sec_key}"
-                            break
-                    if parent_ev:
-                        break
+            if sec_key != "general":
+                sec_key = sec_key.strip(".")
+                heading, before_text = _section_text(parent_flow, sec_key)
+                if heading is None:
+                    # Not a numbered heading: the first block that refers to the section.
+                    sec_rx = _section_ref(sec_key)
+                    heading = next((b for b in parent_flow if sec_rx.search(b.normalized_text)), None)
+                    before_text = heading.normalized_text if heading else None
+                if heading is not None:
+                    parent_ev = heading.to_evidence_ref(parent_doc.filename)
 
-            # Find after text from amendment document
+            # The new wording; the instruction itself when no text follows it.
             after_text = af.raw_text
-            if amend_doc:
-                sec_rx = _section_ref(sec_key)
-                for p in amend_doc.pages:
-                    for b in p.blocks:
-                        if sec_key != "general" and sec_rx.search(b.normalized_text) and "shall be" in b.normalized_text:
-                            after_text = b.normalized_text
-                            break
+            if change_type != AmendmentChangeType.CONFIRM_FULL_FORCE and af.evidence:
+                after_text = _new_wording(amend_flow, af.evidence.block_id, sec_raw) or af.raw_text
+            if sec_key != "general":
+                sec_title = _title_of(before_text, sec_key) or _title_of(after_text, sec_key) or f"Section {sec_key}"
 
             impact = self.describe_impact(change_type, sec_raw, sec_title)
 

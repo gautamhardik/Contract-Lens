@@ -1,6 +1,6 @@
 # Project Chronicle — ContractLens
 
-> **Last updated:** 2026-12-21 · **Status:** IN-PROGRESS (backend hardening + UI redesign pushed on branch `ui-redesign`, no PR yet; PR #1 for `phase-a-safety` open; not deployed) · **Headline result:** 533 backend tests pass, 16 frontend tests; chat answers on CUAD contracts 76–87 % correct when first asked, 91 % (115/127) after later fixes (§6 E-04 to E-06); extraction governing law P 0.97 / R 0.82 (§6 E-01); independent audit verdict "production-grade for a portfolio" after fixes; findings in [`docs/internal/AUDIT_FINDINGS.md`](internal/AUDIT_FINDINGS.md)
+> **Last updated:** 2026-12-21 · **Status:** IN-PROGRESS (backend hardening + UI redesign pushed on branch `ui-redesign`, no PR yet; PR #1 for `phase-a-safety` open; not deployed) · **Headline result:** 567 backend tests pass, 16 frontend tests; chat answers on CUAD contracts 76–87 % correct when first asked, 91 % (115/127) after later fixes (§6 E-04 to E-06); extraction governing law P 0.97 / R 0.82 (§6 E-01); independent audit verdict "production-grade for a portfolio" after fixes; findings in [`docs/internal/AUDIT_FINDINGS.md`](internal/AUDIT_FINDINGS.md)
 > **Full history:** [`docs/chronicle_archive/`](chronicle_archive/)
 
 **How to read this file.** Sections 0–2 tell you where things stand right now. Sections 3–7 describe the system, its inputs, outputs and results. Sections 8–11 are the lessons. Section 13 is the session log.
@@ -13,7 +13,7 @@
   - Audit 2026-12-17 (`docs/internal/AUDIT_FINDINGS.md`); Phases A/B and the Vercel + Neon storage design committed on `phase-a-safety` (PR #1, CI green, not merged).
   - On branch `ui-redesign` (pushed 2026-12-22): the full UI redesign, then backend hardening — LLM resilience (deadline, Retry-After, jitter, circuit breaker), a meaning check of answers (LLM judge), public-demo limits (question quotas, concurrency cap, cancellation), honest load/outage states, extractor improvements measured on CUAD, repo hygiene (LICENSE, `Data/SOURCES.md`, no local paths, internal docs in `docs/internal/`).
   - An independent read-only audit, then a re-audit after fixes: "production-grade for a portfolio" (§13 S-2026-12-21f).
-  - 533 backend + 16 frontend tests pass; pip-audit and npm audit clean.
+  - 567 backend + 16 frontend tests pass; pip-audit and npm audit clean.
 - **What the system is:**
   - Our own code: a FastAPI backend with rule/regex extractors, a BM25 + dense hybrid retriever, a tool-calling agent, an LLM answer step with deterministic claim checks plus an LLM meaning check, and a React/Vite frontend with a three.js landing scene.
   - Borrowed: PyMuPDF, rank-bm25, scikit-learn (LSA), NVIDIA NIM (LLM and embeddings), FlashRank (optional reranker), three / @react-three/fiber / motion / lenis; CUAD v1 (Atticus Project, CC BY 4.0) for evaluation only.
@@ -118,7 +118,8 @@
 - Benchmarks were written by the same author on the same 18 PDFs used to tune the regexes, so the scores are inflated.
 
 ## 11. Known Issues & Uncertainties
-- The full list is in `docs/internal/AUDIT_FINDINGS.md`.
+- The full list of the first audit is in `docs/internal/AUDIT_FINDINGS.md`.
+- Final audit of 2026-12-22 (`docs/internal/FINAL_AUDIT_2026-12-22.md`): all 5 high and 18 medium items fixed the same day (S-2026-12-22h). Left as is: `server.py` is one long file; other browsers keep their own saved chat after a contract is removed.
 - Correction (2026-12-18): EVALUATION.md's "9 contracts, 353 pages" is right. That chunking experiment used 9 target contracts; the audit agent's earlier claim was wrong.
 - STATUS lists Phase 46 "zero hardcoding", which contradicts `builder.py:352-358`.
 - NVIDIA model names in `.env.example` were not checked against the live catalogue [UNVERIFIED].
@@ -133,6 +134,24 @@ cd frontend && npm ci && npm run build && npm run lint
 ```
 
 ## 13. Session Log (newest first)
+### S-2026-12-22h — Audit findings fixed (branch `ui-redesign`, committed and pushed at the user's request)
+- **Intent:** user: "Fix them all".
+- **Amendments** (`src/temporal/amendment_engine.py`): before = the whole numbered section, after = the new wording up to the next instruction (was only the instruction line; Section 3 showed Section 6).
+- **Security** (`src/api/auth.py` `RequestGuardMiddleware`, `src/api/server.py`): requests from other websites refused, admin check and size limits before the body is read, contract ids validated, cache key is a JSON list, answers leave without drafts, passages or raw provider errors (about 500 KB -> 20-30 KB). Vite updated to 8.3.7+, npm audit 0.
+- **Reliability and speed:** circuit breaker always released (`src/rag/resilience.py`, `nvidia_provider.py`), total time limit per reply, linear party search (24,000 characters: 29 s -> 0 s, same scores), answers saved in a background thread, questions no longer wait for an upload, saved answers dropped when a contract is removed, document ids never reused (`src/storage/file_store.py`).
+- **Conversation:** `+` `src/agent/smalltalk.py` (greetings, abilities, loaded contracts, off-topic; no model call), misspelled names corrected, topic follow-ups, reformat chains via `metadata.resolved_query`, "which contracts ..." lists every name, comparison respects one selected contract, CSV amounts kept whole.
+- **Front end:** compare versions and theme button on phones, retry on failed contract loads, honest loading/offline states, amendment card only for the contract answered about, no cross-talk between old and new chats, screen-reader announcement, Escape and focus handling, reduced motion, text contrast at least 4.5:1 for the tokens checked, copy corrected.
+- **Tests:** `+` `tests/test_audit_regressions.py`; pytest 567 passed, 4 skipped (normal order and grouped); vitest 16; lint 0 errors. `tests/test_holdout_benchmark.py` had been running on 3 of 18 contracts when run after `test_api_server.py`; both now load what they need.
+- **Definitions:** a general definition is labelled as such also when the model lists uncited statements (`src/rag/verifier.py`); suite rerun, 567 passed; API restarted on the final code and the demo answers loaded again.
+- **Accuracy check:** sets 3 and 4 asked again (81 q): median 5-6 s, none declined by the checker. The grading model was overloaded, so answers were compared with the graded ones: 72 state the same facts; of 9 read by hand, 1 better, 1 worse, 7 equivalent. Not a new score.
+
+### S-2026-12-22g — Final audit (read-only)
+- **Intent:** user asked for one last complete audit: UI, UX, front end, back end, features, speed, security.
+- **Method:** live tests, 18 everyday questions, probes, dependency audits, two independent code reviews; the most serious claims were reproduced again before being accepted.
+- **Result:** `+` `docs/internal/FINAL_AUDIT_2026-12-22.md` (5 high, 18 medium, low items, what is sound). CI green on 82353fa and 255980d. No product code changed; report not committed.
+- **Correction:** S-2026-12-22f covers a UI check of the pages; the amendment before/after content was not compared with the contract then, and it is wrong.
+- **Next:** fix the 5 high items first.
+
 ### S-2026-12-22f — "Fix everything" (local issues; branch `ui-redesign`, uncommitted)
 - **Intent:** user asked to fix every local issue listed (speed, search mix, missed clauses, blank fields, risk flags, untested formats and pages).
 - **Speed:** `~` `src/rag/nvidia_provider.py` (no hidden reasoning by default; formats get double tokens at once), `src/rag/judge.py` (the no-reasoning switch was dropped by the fail-over wrapper), `src/rag/generator.py` (22 s before switching provider on ordinary questions; one retry after a dropped connection); `+` `src/api/answer_cache.py` (answers saved to `Data/cache/answers.json`, reused only for the same contracts, code and settings; newest 60).
@@ -232,97 +251,7 @@ cd frontend && npm ci && npm run build && npm run lint
 - **Checks:** pytest 410 passed, 4 skipped (183 s). Live (API restarted): "What law governs the Foxconn agreement?" → supported, "governed by the laws of the state of California", cited p.13, meaning checked.
 - **Limits:** the 40-question benchmark was written on the bundled PDFs; CUAD queries are category descriptions, not user questions. Gains are small (+1.4 to +3.3 points R@5) and mixed by clause type.
 
-### S-2026-12-21g — OpenRouter key: tested and wired in as backup chat provider (branch `ui-redesign`, uncommitted)
-- **Intent:** user supplied an OpenRouter API key ("try this OpenRouter API key").
-- **Key handling:** stored only in git-ignored `.env` (`OPENROUTER_API_KEY`); never in code, docs or this file. It was pasted in chat, so it should be rotated.
-- **Probe (command output):** `GET /api/v1/key` OK, `is_free_tier: true`, free-model requests 50/day (0 used at start). 14 free chat models listed; 2 free embedding models (`nvidia/nemotron-3.5-embed-1b:free`, `-8b:free`).
-  - Chat `nvidia/nemotron-3.5-lightning:free`: with reasoning on, all 300 tokens went to reasoning and the answer was empty; with `reasoning: {"enabled": false}` correct answer in 1.1 s.
-  - Embeddings `nvidia/nemotron-3.5-embed-1b:free`: HTTP 504 "upstream fetch timed out" for 64 and for 4 inputs (same NVIDIA backend as the outage in S-2026-12-21f).
-- **Change:** `~` `src/rag/nvidia_provider.py` (provider settings by class: env prefix, endpoint, reasoning switch, own breaker; `+` `OpenRouterProvider`, default model `nvidia/nemotron-3.5-super-vl:free`, fallbacks `z-ai/glm-5.3:free`, `google/gemma-4-31b-it:free`); `~` `src/rag/resilience.py` (`backup_chat_breaker`); `~` `src/rag/generator.py` (`FailoverLLMProvider`: primary, then backup if time is left and the request was not cancelled; `name` = provider that wrote the last answer; factory wraps NVIDIA with the backup when `OPENROUTER_API_KEY` is set, `CONTRACTLENS_LLM_BACKUP=off` disables, `LLM_PROVIDER=openrouter` makes it primary); `~` `src/api/server.py` (`/api/health` shows `backup_provider` and the backup circuit); `~` `tests/conftest.py` (blank OpenRouter key in tests); `+` `tests/test_llm_backup.py` (6); `~` README, `.env.example`, `docs/DEPLOY_VERCEL.md`.
-- **Results:** pytest 393 passed, 4 skipped. Live backup check: §6 L-02. One full run took 413 s; a rerun with `--durations` took 58 s with no slow test, so the slow run was machine load, not code.
-- **Restart note:** the app had stopped both dev servers at the end of the previous turn (14:02); both restarted (API :8000, web :5173). `/api/health` lists `backup_provider: openrouter:nvidia/nemotron-3.5-super-vl:free`, backup model available.
-- **Found during the live check — governing-law miss on the Foxconn MSA:**
-  - "What law governs the Foxconn agreement?" answered "not established" (pages 8–12 retrieved). The contract states California on p.13: "construed in accordance with the laws of the state of California".
-  - Cause 1 (extraction): layout analysis split that sentence over two blocks ("...the laws" | "of the state of California..."); the extractor read one block at a time. Fix: `~` `src/ingestion/extractor.py` `_extract_governing_law` reads each block plus the first 200 chars of the next. +1 test in `tests/test_extraction_generalisation.py`. 18 samples: only change Foxconn None → California (15 of 18 now found). CUAD (`scripts/eval_cuad.py`): train governing law R 0.850 → 0.869, P 1.0 unchanged; test unchanged (P 0.971 R 0.819); all other fields unchanged; 0 errors.
-  - Cause 2 (retrieval, NOT fixed): BM25 `tokenize` in `src/retrieval/lexical.py` does no stemming, so "governs" does not match "Governing"; with neural embeddings down (LSA only) nothing bridges it. Rephrased "What is the governing law of the Foxconn agreement?" → supported, "California", cited p.13, meaning checked. Proposed fix: light stemming in BM25, evaluated before/after.
-- pytest after the extractor fix: 394 passed, 4 skipped.
-- **Not done:** embeddings fallback through OpenRouter (its free model is down too, and 2,114 chunks at 32 per batch would use most of the 50/day quota); not checked: the running dev server with the backup (restart needed).
-
-### S-2026-12-21f — "Fix everything, then audit for production grade" (done, branch `ui-redesign`, uncommitted)
-- **Intent:** user asked to fix the open backend items and then audit whether the app is production grade for a portfolio.
-- **Step 1, LLM resilience (done):**
-  - `+` `src/rag/resilience.py`: per-request deadline (contextvars, crosses `asyncio.to_thread`), Retry-After (seconds or HTTP date, capped at 20 s), full-jitter back-off, circuit breakers for chat and embeddings (5 consecutive failures → 30 s pause, one trial call).
-  - `~` `src/rag/nvidia_provider.py`: uses all of the above; 3 attempts by default (`NVIDIA_MAX_ATTEMPTS`); no sleep after the last attempt; 401/400-type errors are not retried and do not trip the breaker; per-call `thinking=False`.
-  - `~` `src/retrieval/neural_dense.py`: same protection for embeddings; outages raise as `transient` and are no longer cached as zero vectors (only an input the provider refuses gets the zero vector).
-  - `~` `src/api/server.py`: each question runs inside a 110 s budget (`CONTRACTLENS_QUERY_BUDGET_SECONDS`); `/api/health` shows breaker state and warns while the chat circuit is open.
-  - `+` `tests/test_llm_resilience.py`: 13 passed.
-- **Step 2, meaning check for answers (done):**
-  - `+` `src/rag/judge.py`: one extra model call per live answer judges each claim against only the passages it cites (`supported` / `not_supported` / `contradicted`), plus `answers_question` and `unsupported_content`. Runs with reasoning off; skipped (and reported) when offline, disabled (`CONTRACTLENS_ANSWER_JUDGE=off`), failed, or under 15 s left in the budget. It can only make a status stricter.
-  - `~` `src/rag/verifier.py`: `summarize_results` and `apply_judge` split out of `verify_all_claims`.
-  - `~` `src/agent/tools.py`, `src/agent/executor.py`: metadata `meaning_checked` and `judge`; `verified` now also requires `meaning_checked`.
-  - `~` `frontend/src/App.jsx`, `features/chat/ChatView.jsx`: new label "Facts match the clauses · meaning not checked".
-  - `+` `tests/test_answer_judge.py` (12 passed); `~` `tests/test_phase_a_safety.py`, `tests/test_accuracy_2026_12.py`, `tests/test_hardening_2026_12.py` (fake `_post` takes `timeout`; new not-verified case).
-  - Full suite: 355 passed, 4 skipped (93 s) after the fixes (command output).
-  - Live check, 3 questions against the running API: all `meaning_checked=True`, judge found no unsupported claims; total 31–39 s per question; judge adds 7.9 s on average (`/metrics`: judge 23.6 s / 3 calls, answer 76.3 s / 3 calls).
-- **Step 3, repository hygiene (done):**
-  - Local machine paths removed: 6 experiment scripts now find `Data/raw` relative to the repo; `file:///c:/Users/...` links in `AGENTS.md`, `Data/corpus_report.md` and 3 experiment READMEs are now relative links. `tests/test_no_corpus_specifics.py` now also scans `experiments/`, `docs/`, `Data/` and top-level `.md` files.
-  - `+` `Data/SOURCES.md`: SEC EDGAR source URL for each of the 18 sample PDFs, read from the footer printed on each PDF.
-  - `+` `LICENSE`: MIT, holder "Hardik Gautam" (from the git author name); sample PDFs and the reranker model files are excluded from it. Owner can change the licence.
-  - `-` `experiments/reranking/.cache/__MACOSX/` (macOS archive metadata, 6 files, untracked with `git rm --cached` and deleted). The FlashRank model itself (4.8 MB) is kept: the optional reranker tests load it offline.
-  - `~` `.gitignore`: `__MACOSX/`, `Data/external/`.
-- **Vercel dry run (done, partial):** production deps installed as Linux wheels for CPython 3.12 (`pip install --target ... --platform manylinux2014_x86_64 --only-binary=:all: -r requirements.txt`): 366 MB (scipy 137 MB with libs, pymupdf 64, sklearn 49, numpy 69 with libs); app code 0.6 MB. Under the 500 MB function limit. App import ~1.0 s locally (`python -X importtime -c "import api.index"`). Not measured: cold start against real Neon, Vercel's own build.
-- **CUAD baseline (test split, 102 contracts, before any extractor change)** — `scripts/eval_cuad.py`, 167 s, 0 crashes:
-
-  | Field | Precision | Recall | Notes |
-  | :--- | ---: | ---: | :--- |
-  | governing_law | 0.98 | 0.60 | 50 right, 1 wrong, 32 missed |
-  | effective_date | 0.85 | 0.42 | vs labelled Effective or Agreement Date |
-  | parties | 0.93 | 0.77 | ≥1 party matches a labelled name |
-  | renewal (detection) | 0.94 | 0.58 | |
-  | expiration (calendar date) | – | 0.00 | 8 contracts with a calendar end date |
-  | termination for convenience | – | 0.00 | 29 contracts have one |
-
-  A first run gave lower recall because the PDF printer in the script dropped ~31 % of the text (fixed text box per page); fixed with PyMuPDF Story layout (99.6 % of characters kept on 40 contracts). Diagnosis of misses uses CUAD's train split, not the test split.
-- **Independent audit (done):** verdict "production-grade for a portfolio, with specific gaps". Findings, ranked: (1) anonymous queries can exhaust the free LLM quota (120/min limit shared with all endpoints; stream skips the answer cache); (2) owner cannot reach the admin key prompt on the deployed setup (403 never triggers it; admin buttons shown to viewers; failures silent); (3) failed/in-progress load in Postgres mode looks like an empty corpus (200 + `[]`); (4) stopped/disconnected queries keep running in worker threads; (5) streaming is simulated after the answer is complete; (6) `verified` true with the judge switched off; (7) structured answers carry `grounding_status=supported`; (8) silent load/mutation errors in the UI; (9–11) hardening, code residue ("Phase N", "10/10 Enterprise" comments, session-named test files), accessibility details.
-- **Extractor improvements from unseen contracts (done).** Misses diagnosed on CUAD's *train* split (120 contracts), then scored once on the *test* split. Changes:
-  - `~` `src/ingestion/reconstructor.py`: ligature characters (ﬀ, ﬁ, ﬂ, ﬃ, ﬄ, ﬅ, ﬆ) expanded when reading PDFs ("Eﬀective" matched nothing). The 18 sample parses contain none (checked), so no cache bump.
-  - `~` `src/temporal/dates.py`: `find_dates()` returns every complete date with its position.
-  - `~` `src/ingestion/extractor.py`: effective date = date next to an "effective / made as of / entered into / dated" cue (not the first date in a page-sized block); governing law covers governed/construed/interpreted/enforced "… the laws of", with a list of US states and common jurisdictions matched in any case; termination notice reads "N days' prior written notice" and prefers a termination-for-convenience clause; calendar expiration from "expire on / continue until / ending on" in sentences about the agreement, skipping notice, payment and defined-period sentences.
-  - `~` `scripts/eval_cuad.py` scorer fixes: blank template dates ("this ___ day of ____, 2004") are not dates (a lenient parser had filled in today's month/day); expiration labels count every date in the labelled clause; train ids carry a `_N` suffix.
-  - `+` `tests/test_extraction_generalisation.py` (14 passed).
-- **CUAD test split, 102 contracts, same scorer before/after** (before = rules at `HEAD` with the corrected scorer; after = `experiments/evaluation/cuad_results.json`, sha256 prefix shown in §6):
-
-  | Field | Before P / R | After P / R |
-  | :--- | :--- | :--- |
-  | governing_law | 0.98 / 0.60 | 0.97 / 0.82 |
-  | effective_date | 0.83 / 0.44 | 0.86 / 0.73 |
-  | parties | 0.92 / 0.76 | 0.92 / 0.76 |
-  | renewal (detection) | 0.94 / 0.58 | 0.94 / 0.58 |
-  | expiration (calendar date) | – / 0.00 | 1.00 / 0.38 |
-  | termination for convenience | – / 0.00 | 1.00 / 0.24 |
-
-  0 crashes on 102 unseen contracts. An intermediate expiration rule scored 0.33 precision on test and was tightened using train errors only (defined "Contract Year" periods); recorded here because the test split was then seen twice for that field.
-- **Effect of the new extraction rules on the 18 sample contracts** (old rules at `HEAD` vs new, parsed from `Data/raw`): 8 values changed, each checked against the contract text — AMX governing law "State" → "Texas"; Colocation governing law none → "Singapore" and its 90-day "termination notice" (actually a data-migration notice) removed; Karman effective date 2020-09-07 (the parent agreement's date) → 2022-10-27 (the amendment's own date); E*TRADE 30-day notice now typed Convenience ("with or without cause"); new notice periods for Software License–ACCESS (30, standard), Spare Backup–HP (30, convenience), Square–Marqeta (90, convenience, "for any reason or no reason"). No regressions found.
-- **Audit fixes, backend (done):**
-  - Question quotas (`src/api/auth.py` `check_query_quota`): per visitor 6/min and 100/day, whole site 1,500/day (`CONTRACTLENS_QUERY_RATE_LIMIT`, `_DAILY_LIMIT`, `_GLOBAL_DAILY_LIMIT`); admins exempt; cached answers do not count; shared through `cl_rate` in Postgres via new `counter_hit()` (day rows keyed `w86400:`), in memory otherwise.
-  - At most 4 questions at once per instance (`CONTRACTLENS_MAX_CONCURRENT_QUERIES`), as expiring leases; 503 + Retry-After when full.
-  - Stop / disconnect sets a cancel flag (`resilience.cancellable`): no further model calls are sent.
-  - `/api/query/stream` replays cached answers and sends the checked answer once (no simulated typing).
-  - Data endpoints answer 503 "still loading" / "could not be loaded" instead of an empty list; authentication still answers first.
-  - `verified` needs the meaning check to have run (judge off → never "checked"); comparison tables are at most `partially_supported`.
-  - `+` `GET /api/session` (caller's role for the UI).
-  - `+` `tests/test_public_demo_limits.py` (12 passed).
-- **Audit fixes, frontend (done):** key dialog (`components/common/KeyDialog.jsx`) replaces `window.prompt` and also opens on 403 for changes; upload/remove/clear shown only with an admin key (rail key button to enter one); toasts (`components/common/Toaster.jsx`) for failed loads, removals, clears; quota/busy reasons shown in the chat; "still loading" banner that retries by itself. Checked in the in-app browser: banner shown during API start, then contracts appear without a reload.
-- **Re-audit after fixes (done):** all original findings fixed or mostly fixed; new issues found and then fixed: a rejected key was kept in sessionStorage (now dropped; the rail key button validates through `/api/session`); a replaced key dialog left a request waiting (one dialog at a time); a slot could be held for up to 140 s if a request was cancelled before its worker started (released now); a "busy" 503 used up quota (slot taken first now). Focus is trapped in dialogs and the palette (`useFocusTrap`). Not done: splitting `server.py`; `/docs` stays public on purpose (README says so).
-  - `+` `frontend/src/__tests__/api.test.js` (4 tests); `tests/test_public_demo_limits.py` now 15.
-- **Embeddings outage found and fixed:** `/metrics` showed 455 HTTP 400 embedding calls; a direct call returned `DEGRADED function cannot be invoked`. NVIDIA reports its outage as 400, which the code treated as "passage refused" and cached as a zero vector: all 1,985 cached vectors were zeros, so neural retrieval contributed nothing. Fixes in `src/retrieval/neural_dense.py`: outage-worded 400s are transient; if more than half of a batch is "refused", nothing is cached and the batch counts as an outage. `src/api/server.py`: background warm-up retries every 10 min (6 times), and `/api/health` says "neural embeddings unavailable; retrying in 10 min" instead of "warming up". Zero rows purged from `Data/cache/embeddings_*.npz` (now empty; backup at the session scratchpad `embeddings_backup.npz`). +2 tests in `tests/test_llm_resilience.py`. Embeddings must be re-built once NVIDIA's model recovers (automatic on the next successful warm-up).
-- **Final checks (command output):** pytest 387 passed, 4 skipped; vitest 11 passed; oxlint 0 errors; `vite build` OK (main JS 422 kB); `npm audit --omit=dev` 0 vulnerabilities; `pip-audit -r requirements.txt` no known vulnerabilities.
-- **Files also changed in this step:** `~` 42 `src/` files (docstring "Phase N" tags and "10/10 Enterprise" comments removed; no code change); tests renamed: `test_accuracy_2026_12.py`→`test_answer_quality_regressions.py`, `test_hardening_2026_12.py`→`test_hardening_regressions.py`, `test_eradication_audit.py`→`test_no_hardcoded_entities.py`, `test_phase_a_safety.py`→`test_answer_honesty.py`, `test_phase_b_correctness.py`→`test_dates_and_amendments.py`; `docs/agent-context/`→`docs/internal/agent-context/`, `docs/AUDIT_FINDINGS.md`→`docs/internal/AUDIT_FINDINGS.md` (links updated in `AGENTS.md`, `.agents/`, README, experiments); `~` `docs/DEPLOY_VERCEL.md` (limits, admin key button).
-- **Docs:** `~` `README.md` (how answers are checked, resilience settings, licence section), `~` `.env.example` (`NVIDIA_MAX_ATTEMPTS`, `CONTRACTLENS_QUERY_BUDGET_SECONDS`, `CONTRACTLENS_ANSWER_JUDGE`).
-- **Independent audit:** started as a read-only subagent review of the working tree (security, robustness, honesty, code quality, operability, frontend).
-- **Step 4, CUAD evaluation (in progress):** user approved downloading CUAD `data.zip` (18.3 MB, github.com/TheAtticusProject/cuad, CC BY 4.0) into git-ignored `Data/external/cuad/`. `+` `scripts/eval_cuad.py` prints CUAD test contracts to PDF, runs the app's reconstruction and extraction, and scores governing law, effective date, parties, and renewal / expiration / termination-for-convenience detection against the lawyers' labels.
-
-- Archived (verbatim) in [`docs/chronicle_archive/2026-12_session_log.md`](chronicle_archive/2026-12_session_log.md): S-2026-12-21e; S-2026-12-21d; S-2026-12-21c; S-2026-12-21b; S-2026-12-21; S-2026-12-19b; S-2026-12-19; S-2026-12-18d; S-2026-12-18c; S-2026-12-18b; S-2026-12-18; S-2026-12-17
+- Archived (verbatim) in [`docs/chronicle_archive/2026-12_session_log.md`](chronicle_archive/2026-12_session_log.md): S-2026-12-21g; S-2026-12-21f; S-2026-12-21e; S-2026-12-21d; S-2026-12-21c; S-2026-12-21b; S-2026-12-21; S-2026-12-19b; S-2026-12-19; S-2026-12-18d; S-2026-12-18c; S-2026-12-18b; S-2026-12-18; S-2026-12-17
 
 ## 14. Glossary
 | Term | Meaning |

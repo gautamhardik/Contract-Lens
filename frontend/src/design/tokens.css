@@ -19,7 +19,7 @@
   --text-primary: #f3f4f8;
   --text-secondary: #b4b8c7;
   --text-muted: #8389a0;
-  --text-faint: #5b6077;
+  --text-faint: #7f859d;
   --text-on-accent: #ffffff;
 
   /* Lines */
@@ -35,6 +35,8 @@
   --accent-border: rgba(139, 108, 255, 0.38);
   --accent-glow: rgba(139, 108, 255, 0.45);
   --gradient-brand: linear-gradient(120deg, #8b6cff 0%, #5e9bff 48%, #2fd6f0 100%);
+  /* Under white text: dark enough along its whole length (at least 4.6:1). */
+  --gradient-button: linear-gradient(120deg, #6b4df0 0%, #3a68d8 48%, #0b7a94 100%);
   --gradient-text: linear-gradient(100deg, #c9b8ff 0%, #9db8ff 45%, #7fe9fb 100%);
 
   /* Evidence: the highlighter */
@@ -108,7 +110,7 @@
   --text-primary: #14151b;
   --text-secondary: #40434f;
   --text-muted: #636778;
-  --text-faint: #8d91a1;
+  --text-faint: #65697a;
 
   --border-subtle: rgba(20, 22, 30, 0.08);
   --border-medium: rgba(20, 22, 30, 0.14);
@@ -129,9 +131,9 @@
   --evidence-border: rgba(217, 119, 6, 0.42);
   --evidence-glow: rgba(245, 166, 35, 0.3);
 
-  --signal-success: #0f8a55;
+  --signal-success: #0a7347;
   --signal-success-dim: rgba(15, 138, 85, 0.1);
-  --signal-warning: #b45f06;
+  --signal-warning: #9a5005;
   --signal-warning-dim: rgba(217, 119, 6, 0.12);
   --signal-danger: #c8323f;
   --signal-danger-dim: rgba(200, 50, 63, 0.1);

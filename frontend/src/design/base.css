@@ -195,7 +195,7 @@ a {
 
 .btn--primary {
   color: var(--text-on-accent);
-  background: var(--gradient-brand);
+  background: var(--gradient-button);
   background-size: 160% 100%;
   box-shadow: var(--shadow-accent), inset 0 1px 0 rgba(255, 255, 255, 0.25);
 }

@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { animate, useInView, useReducedMotion } from 'motion/react';
 
+/** Scroll without animation for people who asked their system for less motion. */
+export const scrollBehavior = () => (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
+
 /** Pointer handler for `.spotlight` elements: moves the soft light under the cursor. */
 export function spotlightMove(e) {
   const el = e.currentTarget;

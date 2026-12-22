@@ -137,7 +137,12 @@ def sleep_within_budget(seconds: float) -> bool:
 
 
 class CircuitBreaker:
-    """Consecutive-failure circuit breaker, shared by all requests in one process."""
+    """Consecutive-failure circuit breaker, shared by all requests in one process.
+
+    Every call that `before_call` lets through must end in record_success (the service
+    answered, even with "bad request"), record_failure, or release_trial."""
+
+    TRIAL_SECONDS = 180.0
 
     def __init__(self, name: str, failure_threshold: Optional[int] = None,
                  cooldown_seconds: Optional[float] = None):
@@ -148,6 +153,7 @@ class CircuitBreaker:
         self._failures = 0
         self._opened_at: Optional[float] = None
         self._trial_in_flight = False
+        self._trial_started = 0.0
 
     @property
     def state(self) -> str:
@@ -167,11 +173,20 @@ class CircuitBreaker:
             state = self._state_locked()
             if state == "closed":
                 return
-            if state == "half_open" and not self._trial_in_flight:
-                self._trial_in_flight = True  # let exactly one trial call through
+            # One trial at a time. A trial that never reported back (its thread died) does
+            # not count for ever: after TRIAL_SECONDS another one may go.
+            stale = time.monotonic() - self._trial_started > self.TRIAL_SECONDS
+            if state == "half_open" and (not self._trial_in_flight or stale):
+                self._trial_in_flight = True
+                self._trial_started = time.monotonic()
                 return
             left = self.cooldown_seconds - (time.monotonic() - (self._opened_at or 0.0))
         raise CircuitOpenError(f"{self.name} is failing; calls paused for {max(0.0, left):.0f}s")
+
+    def release_trial(self) -> None:
+        """The call let through was not made after all (cancelled, no time left)."""
+        with self._lock:
+            self._trial_in_flight = False
 
     def record_success(self) -> None:
         with self._lock:

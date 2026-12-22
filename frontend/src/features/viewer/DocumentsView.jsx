@@ -7,7 +7,7 @@ import { isAmendmentName, prettyName } from '../../lib/ui';
 
 /** Documents area: the contract list on the left, the reader on the right. */
 export default function DocumentsView({
-  contracts, selectedDocId, onSelectDoc, contractDetail, highlightedBlockId,
+  contracts, selectedDocId, onSelectDoc, contractDetail, detailError = null, onRetryDetail, highlightedBlockId,
   amendmentData, amendmentError, onCompareAmendment, onDeleteContract, onUploadSuccess, onAsk, canEdit = false,
 }) {
   const [filter, setFilter] = useState('');
@@ -65,6 +65,8 @@ export default function DocumentsView({
           key={selectedDocId || 'none'}
           contractDetail={contractDetail}
           loading={Boolean(selectedDocId) && !contractDetail}
+          error={contractDetail ? null : detailError}
+          onRetry={onRetryDetail}
           highlightedBlockId={highlightedBlockId}
           amendmentData={amendmentData}
           amendmentError={amendmentError}

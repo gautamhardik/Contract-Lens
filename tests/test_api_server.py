@@ -8,8 +8,10 @@ from src.api.server import app, load_corpus_state, state
 @pytest.fixture(scope="module")
 def client():
     # Load limited corpus (first 3 docs: AMX, Access Amendment, Access MSA)
+    state.is_loaded = False  # whatever another test module loaded
     load_corpus_state(data_raw_dir="Data/raw", max_docs=3)
-    return TestClient(app)
+    yield TestClient(app)
+    state.is_loaded = False  # do not leave a partial corpus behind
 
 
 def test_health_endpoint(client):

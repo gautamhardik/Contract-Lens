@@ -92,6 +92,21 @@ def _modal_clauses(sentence: str) -> List[Tuple[str, bool, str]]:
     return out
 
 
+def _citation(s: EvidenceSpan) -> EvidenceCitation:
+    return EvidenceCitation(
+        document_id=s.document_id,
+        filename=s.filename,
+        page_number=s.page_number,
+        block_id=s.block_id,
+        bbox=s.bbox,
+        section_number=s.section_number,
+        section_title=s.section_title,
+        is_valid=True,
+        source_chunk_id=s.metadata.get("source_chunk_id"),
+        snippet=s.raw_text or s.normalized_text,
+    )
+
+
 def without_gap_notes(claims: List[GroundedClaim]) -> List[GroundedClaim]:
     """Leave out claims that only note what a contract does not say, when there are real
     ones to check: an honest "no currency is stated" should not count against an answer."""
@@ -406,18 +421,7 @@ class ClaimVerifier:
 
         # Construct resolved citations for supporting spans
         resolved_citations = [
-            EvidenceCitation(
-                document_id=s.document_id,
-                filename=s.filename,
-                page_number=s.page_number,
-                block_id=s.block_id,
-                bbox=s.bbox,
-                section_number=s.section_number,
-                section_title=s.section_title,
-                is_valid=True,
-                source_chunk_id=s.metadata.get("source_chunk_id"),
-                snippet=s.raw_text or s.normalized_text,
-            )
+            _citation(s)
             for s in spans
         ]
 
@@ -568,7 +572,9 @@ def apply_judge(
                 claim.verification_reason = res.reason
         elif (res.status == ClaimVerificationStatus.CONTRADICTED and verdict == "supported"
                 and (res.reason or "").startswith(_WORDING_CHECKS)):
+            cited = [evidence_map[e] for e in res.evidence_ids if e in evidence_map]
             res = res.model_copy(update={"status": ClaimVerificationStatus.PARTIALLY_SUPPORTED,
+                                         "resolved_citations": res.resolved_citations or [_citation(sp) for sp in cited],
                                          "reason": f"{res.reason} The meaning check found it supported."})
             claim = by_id.get(res.claim_id)
             if claim is not None:
@@ -611,10 +617,13 @@ def decide_grounding_status(
     # does not say ("Section 17.1 ... does not establish a notice period for the
     # supplier") is judged on its claims.
     opening = re.split(r"(?<=[.!?])\s|\n", low.strip(), maxsplit=1)[0]
+    # "An indemnity clause is ... (the contracts searched do not establish one)" explains the term.
+    explains = is_definition and report.supported_claims == 0 and not any(p in opening for p in REFUSAL_PHRASES)
     if any(p in opening for p in REFUSAL_PHRASES) or (
-            any(p in low for p in REFUSAL_PHRASES) and report.supported_claims == 0):
+            any(p in low for p in REFUSAL_PHRASES) and report.supported_claims == 0 and not explains):
         return ClaimVerificationStatus.INSUFFICIENT_EVIDENCE, True
-    if report.total_claims == 0:
+    # A definition cites no clause, also when the model lists its sentences as claims.
+    if report.total_claims == 0 or (explains and report.insufficient_evidence_claims == report.total_claims):
         if is_definition:
             return ClaimVerificationStatus.GENERAL_KNOWLEDGE, False
         return ClaimVerificationStatus.UNSUPPORTED, False

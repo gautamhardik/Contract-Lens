@@ -991,7 +991,7 @@
   height: 36px;
   border-radius: 50%;
   color: var(--text-on-accent);
-  background: var(--gradient-brand);
+  background: var(--gradient-button);
   box-shadow: var(--shadow-accent);
   flex-shrink: 0;
   transition: transform var(--dur-fast) var(--ease-spring), opacity var(--dur-fast) var(--ease-out), box-shadow var(--dur) var(--ease-out);
@@ -2299,7 +2299,8 @@
     width: auto;
     height: 62px;
     margin: 0 10px 10px;
-    padding: 0 12px;
+    padding: 0 8px;
+    justify-content: space-between;
   }
   .rail__brand {
     margin: 0 8px 0 0;
@@ -2371,13 +2372,19 @@
   .kpi__value {
     font-size: 2.4rem;
   }
-  .reader__actions .btn--ghost {
-    display: none;
+  .reader__actions {
+    flex-wrap: wrap;
   }
 }
 @media (max-width: 520px) {
-  .topbar__actions .badge {
+  .topbar__actions .badge:not(.badge--danger) {
     display: none;
+  }
+  .rail__brand {
+    margin-right: 2px;
+  }
+  .rail__item {
+    width: 54px; /* leaves room for the theme button at 375px */
   }
   .kpis {
     grid-template-columns: 1fr 1fr;

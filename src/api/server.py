@@ -42,7 +42,7 @@ from src.risk.detector import RiskDetector, RiskSeverity, ContractRiskReport
 from src.agent.agent import ContractAgent
 from src.agent.models import AgentResponse
 from src.models.canonical import CanonicalDocument
-from src.api.auth import check_query_quota, require_role, check_production_auth, auth_is_configured, SecurityHeadersMiddleware, Principal, authenticate
+from src.api.auth import check_query_quota, require_role, check_production_auth, auth_is_configured, RequestGuardMiddleware, SecurityHeadersMiddleware, Principal, authenticate
 from fastapi.security import HTTPAuthorizationCredentials
 from src.api.observability import metrics, RequestContextMiddleware, configure_logging
 
@@ -89,6 +89,7 @@ class CorpusState:
     precomputed_risks_bytes: Optional[bytes] = None
     precomputed_summaries_bytes: Optional[bytes] = None
     query_cache: Dict[str, Dict[str, Any]] = {}
+    query_catalog: Optional[ContractCatalog] = None  # matches the indices questions are answered from
     answer_mark: Optional[str] = None  # fingerprint saved answers must match (src/api/answer_cache.py)
     sources: Dict[str, StoredDocument] = {}
     store_version: Optional[int] = None
@@ -268,6 +269,8 @@ app.add_middleware(SecurityHeadersMiddleware)
 _cors_origins = [o.strip() for o in env(
     "CONTRACTLENS_CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173"
 ).split(",") if o.strip()]
+# Inside CORS, so a refusal still reaches the app's own page as a readable error.
+app.add_middleware(RequestGuardMiddleware, allowed_origins=_cors_origins)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_cors_origins,
@@ -485,6 +488,7 @@ def _rebuild_corpus_indices() -> None:
     state.precomputed_summaries_bytes = _json_bytes(summaries)
     state.query_cache.clear()
     state.corpus_version += 1
+    state.query_catalog = ContractCatalog.from_runtime(documents=documents, intelligences=intelligence)
     _restore_answers(documents.values())
 
 
@@ -565,12 +569,12 @@ def clear_corpus_state() -> None:
 # Request / Response Schemas
 class QueryRequest(BaseModel):
     query: str
-    document_id: Optional[str] = None
-    document_ids: Optional[List[str]] = None
-    conversation_id: Optional[str] = None
+    document_id: Optional[str] = Field(None, max_length=100)
+    document_ids: Optional[List[str]] = Field(None, max_length=200)
+    conversation_id: Optional[str] = Field(None, max_length=200)
     # The user's previous question, so a follow-up such as "make that a table" or
     # "now as a memo" is answered about the same contract text.
-    previous_query: Optional[str] = None
+    previous_query: Optional[str] = Field(None, max_length=4000)
 
 
 class ContractSummary(BaseModel):
@@ -846,10 +850,7 @@ async def upload_contract(
         added: List[StoredDocument] = []
         try:
             for safe_filename, contents, digest in pending:
-                doc_id = None
-                if store.kind == "file":  # ids follow load order (the store assigns them otherwise)
-                    existing_nums = [int(d.split("_")[1]) for d in state.documents if d.startswith("doc_") and d.split("_")[1].isdigit()]
-                    doc_id = f"doc_{max(existing_nums, default=0) + 1:02d}"
+                doc_id = store.next_document_id(digest) if store.kind == "file" else None
 
                 ingestion_stage = f"EXTRACTING ({safe_filename})"
                 sd = await asyncio.to_thread(store.add_document, safe_filename, contents, parse, doc_id)
@@ -1069,7 +1070,8 @@ def get_amendment_comparison(document_id: str) -> Dict[str, Any]:
 
 
 def _query_cache_key(req: "QueryRequest") -> str:
-    scope = ",".join(sorted(req.document_ids or ([req.document_id] if req.document_id else [])))
+    # A JSON list, so no id can be written to look like two others.
+    scope = json.dumps(sorted(set(req.document_ids or ([req.document_id] if req.document_id else []))))
     return f"v{state.corpus_version}::{scope}::{' '.join(req.query.strip().lower().split())}"
 
 
@@ -1147,12 +1149,15 @@ async def _run_query(req: "QueryRequest", step_callback=None,
                      cancel_event: Optional[threading.Event] = None, lease: Optional[int] = None) -> AgentResponse:
     """Run one question. The caller must have taken a slot (_take_query_slot); the
     worker thread gives it back when it finishes, even if the caller went away."""
-    try:
-        async with state.lock:
+    # The catalog of the last finished index build. Waiting for state.lock here made every
+    # question wait for a running upload (OCR can take minutes) while holding a slot.
+    catalog = state.query_catalog
+    if catalog is None:
+        try:
             catalog = state.build_catalog_snapshot()
-    except BaseException:
-        _release_query_slot(lease)
-        raise
+        except BaseException:
+            _release_query_slot(lease)
+            raise
     started = threading.Event()
     try:
         return await asyncio.to_thread(
@@ -1177,19 +1182,56 @@ _FOLLOWUP_ONLY = re.compile(r"^\s*(?:now\s+|please\s+|can\s+you\s+)?(?:make\s+it
                             r"rewrite|rephrase|expand|elaborate|shorten|simplify|again|reformat|format\s+it|turn\s+it)\b", re.I)
 
 
+_ABOUT_OTHER = re.compile(r"^\s*(?:and\s+|ok(?:ay)?,?\s+)?(?:what|how)\s+about\s+(?:the\s+|in\s+(?:the\s+)?|for\s+(?:the\s+)?)?(?P<x>.{2,120}?)\s*\??\s*$"
+                          r"|^\s*and\s+(?:for|in|the)\s+(?:the\s+)?(?P<y>.{2,120}?)\s*\??\s*$", re.I)
+_POINTS_BACK = re.compile(r"^\s*(?:and|also|then|so|but)\b|\b(?:it|its|they|them|their|this|that|there|those|these)\b", re.I)
+
+
+def _base_question(prev: str) -> str:
+    """The question itself: "which law ...? (make that a table)" without the format request."""
+    from src.rag.formats import format_instruction
+    m = re.search(r"\s*\(([^()]*)\)\s*$", prev)
+    if m and (format_instruction(m.group(1)) or _FOLLOWUP_ONLY.search(m.group(1))):
+        return prev[:m.start()].strip() or prev
+    return prev
+
+
 def _resolve_followup(req: "QueryRequest") -> None:
-    """Rewrite a format-only follow-up as "<previous question> (<follow-up>)", so the
-    agent finds the same contract text and the answer uses the requested form. Costs
-    no extra model call."""
-    prev = (req.previous_query or "").strip()
-    if not prev or prev == req.query.strip():
+    """Turn a follow-up into a complete question, without a model call:
+
+    - "make that a table" -> "<previous question> (make that a table)"
+    - "what about Beta?" after a question about Acme -> the same question about Beta
+    - "and how much notice?" -> the question, in the contract asked about before"""
+    prev = _base_question((req.previous_query or "").strip())
+    q = req.query.strip()
+    if not prev or prev == q:
         return
     from src.rag.formats import format_instruction
-    q = req.query.strip()
     words = len(q.split())
     is_format = format_instruction(q) is not None
     if _FOLLOWUP_ONLY.search(q) or (is_format and (_FOLLOWUP_REF.search(q) or words <= 6)):
         req.query = f"{prev[:1200]} ({q})"[:2000]
+        return
+    catalog = state.query_catalog
+    if catalog is None or words > 14:
+        return
+    from src.agent.smalltalk import reply
+    from src.catalog.doc_resolver import correct_names, resolve_document, swap_document
+    if reply(q, catalog) is not None:
+        return
+    prev_doc = resolve_document(prev, catalog)
+    about = _ABOUT_OTHER.search(q)
+    if about:
+        subject = correct_names(about.group("x") or about.group("y"), catalog)
+        if resolve_document(subject, catalog):
+            swapped = swap_document(prev[:1200], subject, catalog)
+            if swapped:
+                req.query = swapped[:2000]
+            return
+    selected = req.document_id or req.document_ids
+    if prev_doc and not selected and (about or _POINTS_BACK.search(q)) and not resolve_document(correct_names(q, catalog), catalog):
+        name = re.sub(r"\.pdf$", "", catalog.documents[prev_doc].filename, flags=re.I)
+        req.query = f"{q.rstrip('?. ')} in the {name}?"[:2000]
 
 
 def _validate_query(req: "QueryRequest") -> None:
@@ -1197,6 +1239,27 @@ def _validate_query(req: "QueryRequest") -> None:
         raise HTTPException(status_code=503, detail="Agent service is not initialized.")
     if not req.query or not req.query.strip() or len(req.query) > 2000:
         raise HTTPException(status_code=400, detail="Query must be 1-2000 characters.")
+    wanted = set(req.document_ids or []) | ({req.document_id} if req.document_id else set())
+    if wanted - set(state.documents):
+        raise HTTPException(status_code=404, detail="A selected contract is no longer loaded. Clear the selection and try again.")
+
+
+def _public_answer(response: AgentResponse) -> Dict[str, Any]:
+    """The answer as clients get it. The working data of each step stays on the server:
+    it holds drafts that were withheld because they could not be checked, whole contract
+    passages (about half a megabyte per answer) and raw errors of the model service."""
+    body = response.model_dump()
+    for step in (body.get("trace") or {}).get("steps") or []:
+        call, result = step.get("tool_call") or {}, step.get("result") or {}
+        call["arguments"] = {k: v for k, v in (call.get("arguments") or {}).items()
+                             if k not in ("evidence_bundle", "graph_results")}
+        step["result"] = {k: result.get(k) for k in ("call_id", "tool_name", "status", "latency_ms")}
+    md = body.get("metadata") or {}
+    if md.get("llm_error"):
+        md["llm_error"] = "The language model could not be reached."
+    for failure in md.get("tool_failures") or []:
+        failure.pop("error", None)
+    return body
 
 
 def _cache_answer(cache_key: str, response: AgentResponse, dumped: Dict[str, Any]) -> None:
@@ -1209,8 +1272,8 @@ def _cache_answer(cache_key: str, response: AgentResponse, dumped: Dict[str, Any
         if state.answer_mark:
             from src.api import answer_cache
             prefix = f"v{state.corpus_version}::"
-            answer_cache.save(state.answer_mark, {k[len(prefix):]: v for k, v in list(state.query_cache.items())
-                                                  if k.startswith(prefix)})
+            answer_cache.save_later(state.answer_mark, {k[len(prefix):]: v for k, v in list(state.query_cache.items())
+                                                        if k.startswith(prefix)})
 
 
 @app.post("/api/query")
@@ -1238,7 +1301,8 @@ async def process_agent_query(
     latency_ms = (time.perf_counter() - t0) * 1000.0
     response.metadata["latency_ms"] = round(latency_ms, 1)
     _record_query(req, response, latency_ms, principal, cached=False)
-    dumped = response.model_dump()
+    response.metadata["resolved_query"] = req.query  # the next follow-up builds on this
+    dumped = _public_answer(response)
     _cache_answer(cache_key, response, dumped)
     return dumped
 
@@ -1297,6 +1361,7 @@ async def stream_agent_query(req: QueryRequest, principal: Principal = Depends(r
             resp = await _run_query(req, step_callback=capture_step, cancel_event=cancel_event, lease=lease)
             latency_ms = (time.perf_counter() - t0) * 1000.0
             resp.metadata["latency_ms"] = round(latency_ms, 1)
+            resp.metadata["resolved_query"] = req.query
             _record_query(req, resp, latency_ms, principal, cached=False)
             await queue.put(("complete", resp))
         except Exception as exc:  # reported to the client as an error event
@@ -1316,7 +1381,7 @@ async def stream_agent_query(req: QueryRequest, principal: Principal = Depends(r
                     md = payload.metadata or {}
                     yield _sse("status", _status_event(md))
                     yield _sse("token", {"token": payload.answer})
-                    body = payload.model_dump()
+                    body = _public_answer(payload)
                     _cache_answer(cache_key, payload, body)
                     body["provider_telemetry"] = {"answer_mode": md.get("answer_mode"), "provider": md.get("provider")}
                     yield _sse("complete", body)

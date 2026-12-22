@@ -8,7 +8,7 @@ import AgentTraceTimeline from '../../components/chat/AgentTraceTimeline';
 import EvidencePanel from '../../components/evidence/EvidencePanel';
 import AmendmentIntelligenceCard from '../../components/amendments/AmendmentIntelligenceCard';
 import ContractUploadZone from '../../components/chat/ContractUploadZone';
-import { EASE, prettyName, riseIn, spotlightMove, stagger } from '../../lib/ui';
+import { EASE, prettyName, riseIn, spotlightMove, stagger, scrollBehavior } from '../../lib/ui';
 import { renderMarkdown } from './renderMarkdown';
 
 // `across` is asked when several contracts are loaded and none is selected: a table over all
@@ -62,6 +62,7 @@ function trustLabel(msg) {
         : 'No language model is configured; this answer quotes the contract text directly.',
     };
   }
+  if (msg.answer_mode === 'assistant') return null; // small talk: nothing to check
   // Comparison tables are assembled from extracted fields; nothing in them was checked.
   if (msg.answer_mode === 'structured') return { tone: 'warning', icon: ShieldQuestion, label: 'Built from extracted fields · not checked' };
   if (s === 'supported' && msg.verified === true) return { tone: 'success', icon: ShieldCheck, label: 'Checked against the cited clauses' };
@@ -188,6 +189,7 @@ export default function ChatView({
   setActiveEvidenceCitation,
   onOpenInViewer,
   onUploadSuccess,
+  waiting = false,
   canEdit = false,
 }) {
   const scrollRef = useRef(null);
@@ -197,7 +199,7 @@ export default function ChatView({
   // Follow new text only while the reader is already at the bottom.
   useEffect(() => {
     const el = scrollRef.current;
-    if (el && stickRef.current) el.scrollTo({ top: el.scrollHeight, behavior: queryLoading ? 'auto' : 'smooth' });
+    if (el && stickRef.current) el.scrollTo({ top: el.scrollHeight, behavior: queryLoading ? 'auto' : scrollBehavior() });
   }, [chatHistory, agentActivityState, queryLoading]);
 
   const oneContract = scopedContractIds.length === 1 || contracts.length === 1;
@@ -235,8 +237,10 @@ export default function ChatView({
               </motion.h2>
               <motion.p className="welcome__sub" variants={riseIn}>
                 {contracts.length > 0
-                  ? `${contracts.length} contract${contracts.length === 1 ? '' : 's'} loaded. Ask anything; every answer points to the clause it came from.`
-                  : 'Add a contract PDF to begin. Then ask anything; every answer points to the clause it came from.'}
+                  ? `${contracts.length} contract${contracts.length === 1 ? '' : 's'} loaded. Ask anything; answers point to the clause they came from.`
+                  : waiting ? 'Waiting for the contracts to load.'
+                    : canEdit ? 'Add a contract PDF to begin. Then ask anything; answers point to the clause they came from.'
+                      : 'No contracts are loaded here yet.'}
               </motion.p>
               <motion.div className="welcome__composer" variants={riseIn}>{composer}</motion.div>
               {contracts.length > 0 && (
