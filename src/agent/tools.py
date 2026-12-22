@@ -981,8 +981,50 @@ class BuildGroundedAnswerTool(AgentTool):
                 valid_citations_count=0
             )
 
+        # A contract that gives itself several dates: show the model all of them.
+        from src.rag.repair import correction_note, dates_note, may_correct
+        bundle, note = dates_note(args.query, bundle, getattr(context, "documents", None))
+        from src.rag.items import items_note, overlooked, overlooked_note
+        bundle, listed, look = items_note(args.query, bundle, getattr(context, "documents", None))
+        note = "\n".join(x for x in (note, listed) if x)
+        res = self._answer_and_check(args, bundle, note)
+        status, cand = res["status"], res["cand"]
+        corrected = False
+        if may_correct(cand, status, res["report"]):
+            # The checks say what is wrong ("the clause only restricts Party B"): let the
+            # model correct that, and check the new answer as strictly as the first.
+            again = self._answer_and_check(args, bundle, "\n".join(x for x in (note, correction_note(
+                cand.answer_text, res["report"], res["claims"])) if x))
+            corrected = again["cand"].answer_mode == "llm" and again["status"] not in (
+                ClaimVerificationStatus.UNSUPPORTED, ClaimVerificationStatus.CONTRADICTED)
+            if corrected:
+                res = again
+            try:
+                from src.api.observability import metrics
+                metrics.record_event("answer_corrected" if corrected else "answer_correction_failed")
+            except Exception:
+                pass
+        rejected = (ClaimVerificationStatus.UNSUPPORTED, ClaimVerificationStatus.CONTRADICTED)
+        if look is not None and res["cand"].answer_mode == "llm" and res["status"] not in rejected:
+            # "Not stated" is a claim about the contract too: check it before it is shown.
+            provider = getattr(self.generator, "provider", None)
+            missed = overlooked(provider, res["cand"].answer_text, look, res["cand"].evidence_map)
+            if missed:
+                again = self._answer_and_check(args, bundle, "\n".join((note, overlooked_note(missed, look))))
+                filled = again["cand"].answer_mode == "llm" and again["status"] not in rejected
+                if filled:
+                    res, corrected = again, True
+                try:
+                    from src.api.observability import metrics
+                    metrics.record_event("item_gap_filled" if filled else "item_gap_not_filled")
+                except Exception:
+                    pass
+        return self._result(args, res, corrected, call_id, t0)
+
+    def _answer_and_check(self, args: BuildGroundedAnswerArgs, bundle: EvidenceBundle, note: str) -> Dict[str, Any]:
+        """One answer from the model with all checks applied to it."""
         # 1. Synthesize candidate answer & claims
-        cand = self.generator.generate(query=args.query, bundle=bundle)
+        cand = self.generator.generate(args.query, bundle, note=note) if note else self.generator.generate(query=args.query, bundle=bundle)
         from src.rag.verifier import without_gap_notes
         raw_answer, claims, evidence_map = cand.answer_text, without_gap_notes(cand.claims), cand.evidence_map
 
@@ -1022,6 +1064,13 @@ class BuildGroundedAnswerTool(AgentTool):
             # Every listed claim holds, but the answer says more than they do, or does
             # not answer what was asked: not a fully supported answer.
             status = ClaimVerificationStatus.PARTIALLY_SUPPORTED
+        return {"cand": cand, "claims": claims, "report": report, "judge": judge, "status": status,
+                "is_insufficient": is_insufficient, "citations": active_citations}
+
+    def _result(self, args: BuildGroundedAnswerArgs, res: Dict[str, Any], corrected: bool, call_id: str, t0: float) -> ToolResult:
+        cand, claims, report, judge = res["cand"], res["claims"], res["report"], res["judge"]
+        status, is_insufficient, active_citations = res["status"], res["is_insufficient"], res["citations"]
+        raw_answer = cand.answer_text
         # "Checked" means a model answer passed both the surface checks and the meaning
         # check. With the judge switched off, answers are never labelled checked.
         meaning_checked = bool(judge is not None and judge.ran)
@@ -1067,6 +1116,7 @@ class BuildGroundedAnswerTool(AgentTool):
                 "llm_error": cand.error,
                 "generation_latency_ms": round(cand.latency_ms, 1),
                 "meaning_checked": meaning_checked,
+                "corrected_after_check": corrected,
                 "judge": judge.summary() if judge is not None else None,
             }
         )

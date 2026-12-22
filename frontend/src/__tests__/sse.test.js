@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createSseParser } from '../services/sse';
+import { applyDraft, createSseParser } from '../services/sse';
 
 describe('createSseParser', () => {
   it('parses events split across chunks', () => {
@@ -27,5 +27,13 @@ describe('createSseParser', () => {
   it('reports non-JSON data as null instead of throwing', () => {
     const p = createSseParser();
     expect(p.feed('event: status\ndata: not json\n\n')[0].data).toBeNull();
+  });
+});
+
+describe('applyDraft', () => {
+  it('adds new parts, and starts over when a new attempt replaces the text', () => {
+    let text = '';
+    for (const e of [{ text: 'Net' }, { append: ' 30' }, { text: 'Net 60' }, { append: '.' }, null]) text = applyDraft(text, e);
+    expect(text).toBe('Net 60.');
   });
 });

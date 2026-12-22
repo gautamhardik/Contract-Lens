@@ -13,14 +13,16 @@ from dateutil import parser as _dateparser
 
 _MONTHS = (r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|"
            r"sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?")
+# Scanned and filed copies split ordinals: "16t h day of May".
+_ORD = r"(?:s\s?t|n\s?d|r\s?d|t\s?h)"
 # Only complete dates (day, month and year) count; "June 2005" or "Section 12.4 of 2003" do not.
 _PATTERNS = [
     # the 5th day of March, 2020
-    (re.compile(rf"(\d{{1,2}})\s?(?:st|nd|rd|th)?\s+day\s+of\s+({_MONTHS}),?\s+(\d{{4}})", re.I), "dmy"),
+    (re.compile(rf"(\d{{1,2}})\s?{_ORD}?\s+day\s+of\s+({_MONTHS}),?\s+(\d{{4}})", re.I), "dmy"),
     # March 5, 2020 / March 5th 2020
-    (re.compile(rf"\b({_MONTHS})\s+(\d{{1,2}})(?:st|nd|rd|th)?,?\s+(\d{{4}})\b", re.I), "mdy"),
+    (re.compile(rf"\b({_MONTHS})\s+(\d{{1,2}}){_ORD}?,?\s+(\d{{4}})\b", re.I), "mdy"),
     # 5 March 2020
-    (re.compile(rf"\b(\d{{1,2}})(?:st|nd|rd|th)?\s+({_MONTHS}),?\s+(\d{{4}})\b", re.I), "dmy"),
+    (re.compile(rf"\b(\d{{1,2}}){_ORD}?\s+({_MONTHS}),?\s+(\d{{4}})\b", re.I), "dmy"),
     # 2020-03-05
     (re.compile(r"\b(\d{4})-(\d{1,2})-(\d{1,2})\b"), "iso"),
     # 03/05/2020 (US order, as in US filings)
@@ -84,7 +86,11 @@ def parse_contract_date(text: Optional[str]) -> Optional[date]:
     return best[1] if best else None
 
 
-def find_dates(text: Optional[str]) -> List[Tuple[int, int, str]]:
+# 3/4/11: only read where a date is expected (signature lines), never in running text.
+_SHORT_YEAR = re.compile(r"(?<![\d/])(\d{1,2})/(\d{1,2})/(\d{2})(?![\d/])")
+
+
+def find_dates(text: Optional[str], short_years: bool = False) -> List[Tuple[int, int, str]]:
     """Every complete date in `text` as (start, end, ISO date), in order of position."""
     if not text:
         return []
@@ -107,6 +113,12 @@ def find_dates(text: Optional[str]) -> List[Tuple[int, int, str]]:
             found[(m.start(), m.end())] = d.isoformat()
     for s, e, d in _word_dates(text):
         found[(s, e)] = d.isoformat()
+    for m in _SHORT_YEAR.finditer(text) if short_years else ():
+        yy = int(m.group(3))
+        try:
+            found[(m.start(), m.end())] = date(yy + (2000 if yy < 69 else 1900), int(m.group(1)), int(m.group(2))).isoformat()
+        except ValueError:
+            continue
     return sorted((s, e, iso) for (s, e), iso in found.items())
 
 

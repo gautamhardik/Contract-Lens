@@ -474,7 +474,7 @@ class AgentExecutor:
                                 and bool((ground_res.metadata or {}).get("meaning_checked")),
                     "answer_withheld": withheld,
                     "tool_failures": tool_failures,
-                    **{k: v for k, v in (ground_res.metadata or {}).items() if k in ("provider", "llm_error", "generation_latency_ms", "meaning_checked", "judge")},
+                    **{k: v for k, v in (ground_res.metadata or {}).items() if k in ("provider", "llm_error", "generation_latency_ms", "meaning_checked", "judge", "corrected_after_check")},
                 }
             )
         else:

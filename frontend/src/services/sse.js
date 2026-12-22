@@ -43,3 +43,12 @@ export function createSseParser() {
     },
   };
 }
+
+/**
+ * The draft text after a `draft` event: { append } adds to it, { text } replaces it
+ * (the first piece, or a new attempt).
+ */
+export function applyDraft(current, data) {
+  if (typeof data?.text === 'string') return data.text;
+  return typeof data?.append === 'string' ? current + data.append : current;
+}

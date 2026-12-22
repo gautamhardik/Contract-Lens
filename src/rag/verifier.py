@@ -260,6 +260,10 @@ class ClaimVerifier:
         combined_norm_text = " ".join(s.normalized_text or s.raw_text for s in spans).lower()
 
         claim_text = claim.text.strip()
+        for name in {sp.filename for sp in spans if sp.filename}:
+            # "Renewal; Acme Lease.pdf: renews yearly": the column title is not part of the statement.
+            stem = re.sub(r"\.\w{2,4}$", "", name)
+            claim_text = re.sub(r"(?<=; )" + re.escape(stem) + r"(?:\.\w{2,4})?:\s*", "", claim_text, flags=re.I)
         claim_norm = claim_text.lower()
 
         # Check 3: Negation Contradiction Check
@@ -290,12 +294,22 @@ class ClaimVerifier:
 
         # Check 4: Numeric / Term Alignment (e.g. Net 30 vs Net 60, days, currency)
         # Extract numbers from claim
-        claim_numbers = set(_NUMBER.findall(_SECTION_REF.sub(" ", claim_text)))
+        own_text = _SECTION_REF.sub(" ", claim_text)
+        for name in {sp.filename for sp in evidence_map.values() if sp.filename}:
+            # A comparison names its columns after the files: "2019 Lease.pdf" states no year.
+            stem = re.sub(r"\.\w{2,4}$", "", name)
+            if len(stem) > 5 and re.search(r"\d", stem):
+                own_text = re.sub(re.escape(stem) + r"(?:\.\w{2,4}\b)?", " ", own_text, flags=re.I)
+        claim_numbers = set(_NUMBER.findall(own_text))
         # If claim asserts specific numbers (like '60' or '30' or '2,000,000'), they must appear in evidence
         if claim_numbers:
             evidence_numbers = set(_NUMBER.findall(combined_source_text))
             # "$1,000.00", "$1000" and "$1000.00" are one amount
             known = {_plain_number(n) for n in evidence_numbers}
+            # A date holds its day and year however it is printed: "16t h day of May", "3/4/11"
+            from src.temporal.dates import find_dates
+            for _, _, iso in find_dates(combined_source_text, short_years=True):
+                known |= {iso[:4], str(int(iso[8:]))}
             unsupported_numbers = {n for n in claim_numbers if _plain_number(n) not in known}
             if unsupported_numbers:
                 return VerificationResult(
@@ -539,6 +553,14 @@ def summarize_results(
     )
 
 
+def _dates_match(claim: Optional[GroundedClaim], res: VerificationResult, evidence_map: Dict[str, EvidenceSpan]) -> bool:
+    """The claim states complete dates and every one of them is in the clauses it cites."""
+    from src.temporal.dates import find_dates
+    dates = {d for _, _, d in find_dates(claim.text if claim else "", short_years=True)}
+    cited = " \n ".join(evidence_map[e].raw_text or "" for e in res.evidence_ids if e in evidence_map)
+    return bool(dates) and dates <= {d for _, _, d in find_dates(cited, short_years=True)}
+
+
 def apply_judge(
     claims: List[GroundedClaim],
     report: VerificationReport,
@@ -571,7 +593,10 @@ def apply_judge(
                 claim.verification_status = status
                 claim.verification_reason = res.reason
         elif (res.status == ClaimVerificationStatus.CONTRADICTED and verdict == "supported"
-                and (res.reason or "").startswith(_WORDING_CHECKS)):
+                and ((res.reason or "").startswith(_WORDING_CHECKS) or (
+                    # "A does not renew, B renews automatically": one sentence, two contracts
+                    (res.reason or "").startswith("Contradiction:")
+                    and len({evidence_map[e].document_id for e in res.evidence_ids if e in evidence_map}) > 1))):
             cited = [evidence_map[e] for e in res.evidence_ids if e in evidence_map]
             res = res.model_copy(update={"status": ClaimVerificationStatus.PARTIALLY_SUPPORTED,
                                          "resolved_citations": res.resolved_citations or [_citation(sp) for sp in cited],
@@ -580,6 +605,14 @@ def apply_judge(
             if claim is not None:
                 claim.verification_status = res.status
                 claim.verification_reason = res.reason
+        elif (verdict == "supported" and (res.reason or "").startswith(("Partially supported:", "Unsupported: Only"))
+                and _dates_match(by_id.get(res.claim_id), res, evidence_map)):
+            # "May 3, 2006 is the date of this agreement": too short for the word count, but
+            # its dates are in the cited clause and the meaning check read it there.
+            res = res.model_copy(update={"status": ClaimVerificationStatus.SUPPORTED, "is_supported": True,
+                                         "reason": "The dates match the cited clause and the meaning check found it supported."})
+            claim = by_id[res.claim_id]
+            claim.is_verified, claim.verification_status, claim.verification_reason = True, res.status, res.reason
         new_results.append(res)
     return summarize_results(claims, new_results, evidence_map)
 
@@ -589,7 +622,8 @@ REFUSAL_PHRASES = (
     "insufficient evidence",
     "no relevant contractual evidence",
     # "No non-compete provision appears in the sections of this contract that were searched."
-    "sections of this contract that were searched",
+    # Also worded "of this agreement" or "of these contracts": match what they share.
+    "that were searched",
 )
 
 

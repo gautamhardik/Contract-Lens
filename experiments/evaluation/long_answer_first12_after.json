@@ -1,0 +1,1926 @@
+{
+ "date": "2026-12-23",
+ "grader": "qwen/qwen4-35b-a3b",
+ "table": {
+  "answers": 12,
+  "facts": 96,
+  "correct": 83,
+  "partly": 4,
+  "wrong": 2,
+  "missing": 0,
+  "unlabelled": 7,
+  "ungraded": 0,
+  "answers_without_false_statement": 9,
+  "answers_checked_for_false": 12,
+  "false_statements_flagged": 3,
+  "verified": 3,
+  "withheld": 0,
+  "median_seconds": 10.8,
+  "max_seconds": 35.8
+ },
+ "comparison": {
+  "answers": 6,
+  "facts": 72,
+  "correct": 60,
+  "partly": 4,
+  "wrong": 5,
+  "missing": 0,
+  "unlabelled": 3,
+  "ungraded": 0,
+  "answers_without_false_statement": 3,
+  "answers_checked_for_false": 5,
+  "false_statements_flagged": 5,
+  "verified": 0,
+  "withheld": 0,
+  "median_seconds": 19.0,
+  "max_seconds": 25.4
+ },
+ "all": {
+  "answers": 18,
+  "facts": 168,
+  "correct": 143,
+  "partly": 8,
+  "wrong": 7,
+  "missing": 0,
+  "unlabelled": 10,
+  "ungraded": 0,
+  "answers_without_false_statement": 12,
+  "answers_checked_for_false": 17,
+  "false_statements_flagged": 8,
+  "verified": 3,
+  "withheld": 0,
+  "median_seconds": 11.9,
+  "max_seconds": 35.8
+ },
+ "by_item": {
+  "parties": {
+   "correct": 12
+  },
+  "agreement date": {
+   "correct": 11,
+   "partly": 1
+  },
+  "term and expiry": {
+   "correct": 21,
+   "unlabelled": 2,
+   "wrong": 1
+  },
+  "renewal": {
+   "correct": 20,
+   "unlabelled": 2,
+   "wrong": 2
+  },
+  "governing law": {
+   "correct": 23,
+   "partly": 1
+  },
+  "assignment": {
+   "unlabelled": 5,
+   "correct": 14,
+   "partly": 4,
+   "wrong": 1
+  },
+  "termination without cause": {
+   "correct": 18,
+   "wrong": 3,
+   "unlabelled": 1,
+   "partly": 2
+  },
+  "liability cap": {
+   "correct": 24
+  }
+ },
+ "items": [
+  {
+   "qid": "table_13",
+   "kind": "table",
+   "contracts": [
+    0
+   ],
+   "question": "Make a table of the parties, agreement date, term and expiry, renewal, governing law, assignment, termination without cause and liability cap of this agreement.",
+   "files": [
+    "00 Premier Biomedical, Inc..pdf"
+   ],
+   "status": 200,
+   "seconds": 9.4,
+   "answer": "The table below summarizes the requested items for the Intellectual Property Agreement among Marv Enterprises, LLC, Premier Biomedical, Inc., and Technology Health, Inc.\n\n| Item | Detail | Section |\n|---|---|---|\n| Parties | Marv Enterprises, LLC (Pennsylvania LLC), Premier Biomedical, Inc. (Nevada corporation), Technology Health, Inc. (Colorado corporation f/k/a Halberd Corporation) | Preamble |\n| Agreement date | May 12, 2020 (Effective Date) | Preamble |\n| Term and expiry | Not stated in the searched sections | Not stated |\n| Renewal | No renewal provision appears in the sections of this contract that were searched | Not stated |\n| Governing law | Laws of the Commonwealth of Pennsylvania; venue in Mercer County, Pennsylvania | Section 8 |\n| Assignment | Marv gives written consent for Premier to assign its rights in the 2010 Agreement/2020 Agreement to THI | Recitals |\n| Termination without cause | No termination-without-cause provision appears in the sections of this contract that were searched | Not stated |\n| Liability cap | No liability cap provision appears in the sections of this contract that were searched | Not stated |",
+   "grounding": "partially_supported",
+   "verified": false,
+   "withheld": false,
+   "answer_mode": "llm",
+   "provider": "nvidia:private/nvidia/nemotron-3.5-super-120b-a12b",
+   "corrected": false,
+   "facts": [
+    {
+     "id": "F1",
+     "contract": "00 Premier Biomedical, Inc..pdf",
+     "item": "parties",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer lists all three parties (Marv, Premier, THI) matching the clause text."
+    },
+    {
+     "id": "F2",
+     "contract": "00 Premier Biomedical, Inc..pdf",
+     "item": "agreement date",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer states May 12, 2020, matching the clause text."
+    },
+    {
+     "id": "F3",
+     "contract": "00 Premier Biomedical, Inc..pdf",
+     "item": "term and expiry",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No clause found; answer says 'Not stated'."
+    },
+    {
+     "id": "F4",
+     "contract": "00 Premier Biomedical, Inc..pdf",
+     "item": "renewal",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No clause found; answer says 'Not stated'."
+    },
+    {
+     "id": "F5",
+     "contract": "00 Premier Biomedical, Inc..pdf",
+     "item": "governing law",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly identifies Pennsylvania governing law; extra venue detail is fine."
+    },
+    {
+     "id": "F6",
+     "contract": "00 Premier Biomedical, Inc..pdf",
+     "item": "assignment",
+     "has_clause": false,
+     "verdict": "unlabelled",
+     "reason": "No assignment clause was found, but the answer describes one from the Recitals."
+    },
+    {
+     "id": "F7",
+     "contract": "00 Premier Biomedical, Inc..pdf",
+     "item": "termination without cause",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No clause found; answer says 'Not stated'."
+    },
+    {
+     "id": "F8",
+     "contract": "00 Premier Biomedical, Inc..pdf",
+     "item": "liability cap",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No clause found; answer says 'Not stated'."
+    }
+   ],
+   "false": [],
+   "statements": 16
+  },
+  {
+   "qid": "table_323",
+   "kind": "table",
+   "contracts": [
+    1
+   ],
+   "question": "Make a table of the parties, agreement date, term and expiry, renewal, governing law, assignment, termination without cause and liability cap of this agreement.",
+   "files": [
+    "01 Fox Mobile Entertainment, Inc..pdf"
+   ],
+   "status": 200,
+   "seconds": 9.4,
+   "answer": "The available contract evidence does not establish several of the requested items.\n\n| Item | Detail | Section |\n|---|---|---|\n| Parties | Twentieth Century Fox Licensing & Merchandising, division of Fox Entertainment Group, Inc., as Administrator for Twentieth Century Fox Film Corporation (\"Fox\"), and Glu Mobile, Inc. f/k/a Sorrent, Inc. (\"Licensee\"); Fox Mobile Entertainment, Inc. is substituted for Fox as of October 1, 2005, and Licensee's name changed from Sorrent, Inc. to Glu Mobile, Inc. | 1 |\n| Agreement date | Dated as of November 11, 2005 (Amendment No. 1); underlying Wireless Content License Agreement Number 12965 dated as of December 16, 2004 | — |\n| Term and expiry | Licensee's term of exclusivity for KOH Video Clips expires October 29, 2005; Licensee's right to distribute KOH Video Clips expires twelve (12) months after the initial theatrical release of \"KINGDOM OF HEAVEN\"; ICE AGE 2 Game exclusivity ends December 31, 2006 | 2 |\n| Renewal | Not stated in the searched sections | — |\n| Governing law | Not stated in the searched sections | — |\n| Assignment | Fox Mobile Entertainment, Inc. is substituted for Twentieth Century Fox Licensing and Merchandising as \"Fox\" under the Agreement pursuant to an assignment dated October 1, 2005; the KOH Video Clips license is non-transferable | 1 |\n| Termination without cause | Not stated in the searched sections | — |\n| Liability cap | Not stated in the searched sections | — |",
+   "grounding": "insufficient_evidence",
+   "verified": false,
+   "withheld": false,
+   "answer_mode": "llm",
+   "provider": "nvidia:private/nvidia/nemotron-3.5-super-120b-a12b",
+   "corrected": false,
+   "facts": [
+    {
+     "id": "F1",
+     "contract": "01 Fox Mobile Entertainment, Inc..pdf",
+     "item": "parties",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer identifies Fox Mobile Entertainment, Inc. (Fox) and Glu Mobile, Inc. f/k/a Sorrent, Inc. (Licensee), matching clause text."
+    },
+    {
+     "id": "F2",
+     "contract": "01 Fox Mobile Entertainment, Inc..pdf",
+     "item": "agreement date",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer states November 11, 2005 as the agreement date, matching the clause text."
+    },
+    {
+     "id": "F3",
+     "contract": "01 Fox Mobile Entertainment, Inc..pdf",
+     "item": "term and expiry",
+     "has_clause": false,
+     "verdict": "unlabelled",
+     "reason": "No clause was found by lawyers, but the answer describes specific term and expiry details."
+    },
+    {
+     "id": "F4",
+     "contract": "01 Fox Mobile Entertainment, Inc..pdf",
+     "item": "renewal",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No clause found and the answer says 'Not stated,' which is consistent."
+    },
+    {
+     "id": "F5",
+     "contract": "01 Fox Mobile Entertainment, Inc..pdf",
+     "item": "governing law",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No clause found and the answer says 'Not stated,' which is consistent."
+    },
+    {
+     "id": "F6",
+     "contract": "01 Fox Mobile Entertainment, Inc..pdf",
+     "item": "assignment",
+     "has_clause": false,
+     "verdict": "unlabelled",
+     "reason": "No clause was found by lawyers, but the answer describes assignment details including substitution and non-transferability."
+    },
+    {
+     "id": "F7",
+     "contract": "01 Fox Mobile Entertainment, Inc..pdf",
+     "item": "termination without cause",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No clause found and the answer says 'Not stated,' which is consistent."
+    },
+    {
+     "id": "F8",
+     "contract": "01 Fox Mobile Entertainment, Inc..pdf",
+     "item": "liability cap",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No clause found and the answer says 'Not stated,' which is consistent."
+    }
+   ],
+   "false": [],
+   "statements": 14
+  },
+  {
+   "qid": "table_349",
+   "kind": "table",
+   "contracts": [
+    2
+   ],
+   "question": "Make a table of the parties, agreement date, term and expiry, renewal, governing law, assignment, termination without cause and liability cap of this agreement.",
+   "files": [
+    "02 Charity Tunes Inc..pdf"
+   ],
+   "status": 200,
+   "seconds": 6.5,
+   "answer": "The table below summarizes the requested items for the Promotion Agreement between Charity Tunes Inc. and ConAgra Foods Canada Inc. Items not addressed in the searched sections are marked as not stated.\n\n| Item | Detail | Section |\n|---|---|---|\n| Parties | Charity Tunes Inc., a British Columbia corporation, and ConAgra Foods Canada Inc. (\"Sponsor\"), a Canada corporation | Preamble |\n| Agreement date | Signed by ConAgra Foods Canada Inc. on June 25, 2009 and by Charity Tunes Inc. on June 29, 2009 | Signature block |\n| Term and expiry | Not stated in the searched sections | Not stated |\n| Renewal | Not stated in the searched sections | Not stated |\n| Governing law | Laws of the Province of Ontario and the federal laws of Canada applicable therein | Section 13.15 |\n| Assignment | May not be assigned by either party without the written consent of the other; binding upon successors | Section 13.8 |\n| Termination without cause | Not stated in the searched sections | Not stated |\n| Liability cap | Not stated in the searched sections | Not stated |",
+   "grounding": "supported",
+   "verified": true,
+   "withheld": false,
+   "answer_mode": "llm",
+   "provider": "nvidia:private/nvidia/nemotron-3.5-super-120b-a12b",
+   "corrected": false,
+   "facts": [
+    {
+     "id": "F1",
+     "contract": "02 Charity Tunes Inc..pdf",
+     "item": "parties",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Both parties correctly identified: Charity Tunes Inc. and ConAgra Foods Canada Inc. as Sponsor."
+    },
+    {
+     "id": "F2",
+     "contract": "02 Charity Tunes Inc..pdf",
+     "item": "agreement date",
+     "has_clause": true,
+     "verdict": "partly",
+     "reason": "June 29, 2009 mentioned but answer adds June 25 for ConAgra, presenting two dates instead of the single agreement date."
+    },
+    {
+     "id": "F3",
+     "contract": "02 Charity Tunes Inc..pdf",
+     "item": "term and expiry",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No clause found; answer correctly states 'not stated'."
+    },
+    {
+     "id": "F4",
+     "contract": "02 Charity Tunes Inc..pdf",
+     "item": "renewal",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No clause found; answer correctly states 'not stated'."
+    },
+    {
+     "id": "F5",
+     "contract": "02 Charity Tunes Inc..pdf",
+     "item": "governing law",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Correctly states Ontario provincial laws and applicable federal laws of Canada."
+    },
+    {
+     "id": "F6",
+     "contract": "02 Charity Tunes Inc..pdf",
+     "item": "assignment",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Correctly states no assignment without written consent and binding on successors."
+    },
+    {
+     "id": "F7",
+     "contract": "02 Charity Tunes Inc..pdf",
+     "item": "termination without cause",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No clause found; answer correctly states 'not stated'."
+    },
+    {
+     "id": "F8",
+     "contract": "02 Charity Tunes Inc..pdf",
+     "item": "liability cap",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No clause found; answer correctly states 'not stated'."
+    }
+   ],
+   "false": [
+    {
+     "statement": "Term and expiry: Not stated in the searched sections",
+     "contract_says": "Designated Sponsor Products with Pin Codes may be distributed from approximately October 1, 2009 to approximately December 31, 2009 (the 'Promotion Period'). Eligible Pin Codes may be entered on the www.charitytunes.com website and corresponding music downloaded from October 1, 2009 to March 31, 2010.",
+     "why": "Contract specifies a Promotion Period (Oct 1–Dec 31, 2009) and redemption deadline (March 31, 2010)."
+    }
+   ],
+   "statements": 16
+  },
+  {
+   "qid": "table_216",
+   "kind": "table",
+   "contracts": [
+    3
+   ],
+   "question": "Make a table of the parties, agreement date, term and expiry, renewal, governing law, assignment, termination without cause and liability cap of this agreement.",
+   "files": [
+    "03 LifeUSA  Envision  Health,  Inc..pdf"
+   ],
+   "status": 200,
+   "seconds": 15.5,
+   "answer": "The table below summarizes the key terms of the Exclusive Distributor Agreement between LifeUSA/Envision Health, Inc. and Sierra Mountain Minerals, Inc.\n\n| Item | Details | Section |\n|---|---|---|\n| Parties | LifeUSA/Envision Health, Inc. (a corporation) and Sierra Mountain Minerals, Inc. (a Canadian company) | Preamble |\n| Agreement date | Effective as of December 8, 2005 | Preamble |\n| Term and expiry | Two (2) years from the Effective Date | Section 7 |\n| Renewal | Automatic annual renewals unless either party provides sixty (60) days' notice of termination prior to the renewal date | Section 7 |\n| Governing law | Laws of the State of Colorado | Section 18 |\n| Assignment | Assignment to a wholly owned subsidiary or affiliate without consent; any other assignment requires prior written consent of the other Party | Section 22 |\n| Termination without cause | Either party may terminate by providing sixty (60) days' notice of termination prior to the renewal date | Section 7 |\n| Liability cap | No liability cap appears in the sections of this contract that were searched | Not stated |",
+   "grounding": "partially_supported",
+   "verified": false,
+   "withheld": false,
+   "answer_mode": "llm",
+   "provider": "nvidia:private/nvidia/nemotron-3.5-super-120b-a12b",
+   "corrected": true,
+   "facts": [
+    {
+     "id": "F1",
+     "contract": "03 LifeUSA  Envision  Health,  Inc..pdf",
+     "item": "parties",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly identifies LifeUSA/Envision Health, Inc. and Sierra Mountain Minerals, Inc. as parties."
+    },
+    {
+     "id": "F2",
+     "contract": "03 LifeUSA  Envision  Health,  Inc..pdf",
+     "item": "agreement date",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer states December 8, 2005, matching the clause text."
+    },
+    {
+     "id": "F3",
+     "contract": "03 LifeUSA  Envision  Health,  Inc..pdf",
+     "item": "term and expiry",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer states two years from Effective Date, matching the clause text."
+    },
+    {
+     "id": "F4",
+     "contract": "03 LifeUSA  Envision  Health,  Inc..pdf",
+     "item": "renewal",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly describes automatic annual renewals with 60 days' notice condition."
+    },
+    {
+     "id": "F5",
+     "contract": "03 LifeUSA  Envision  Health,  Inc..pdf",
+     "item": "governing law",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states Colorado governing law."
+    },
+    {
+     "id": "F6",
+     "contract": "03 LifeUSA  Envision  Health,  Inc..pdf",
+     "item": "assignment",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states prior written consent required for other assignments."
+    },
+    {
+     "id": "F7",
+     "contract": "03 LifeUSA  Envision  Health,  Inc..pdf",
+     "item": "termination without cause",
+     "has_clause": false,
+     "verdict": "wrong",
+     "reason": "No termination-without-cause clause was found, but the answer describes one from Section 7."
+    },
+    {
+     "id": "F8",
+     "contract": "03 LifeUSA  Envision  Health,  Inc..pdf",
+     "item": "liability cap",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "Answer says no liability cap found, consistent with no clause being found."
+    }
+   ],
+   "false": [],
+   "statements": 10
+  },
+  {
+   "qid": "table_263",
+   "kind": "table",
+   "contracts": [
+    4
+   ],
+   "question": "Make a table of the parties, agreement date, term and expiry, renewal, governing law, assignment, termination without cause and liability cap of this agreement.",
+   "files": [
+    "04 Seminole Indian Company.pdf"
+   ],
+   "status": 200,
+   "seconds": 10.4,
+   "answer": "The table below summarizes the requested items for the Strategic Alliance Agreement between Turnkey Capital Inc. (TKCI) and SIC.\n\n| Item | Detail | Section |\n|---|---|---|\n| Parties | Turnkey Capital Inc. (TKCI), 2929 E. Commercial Blvd, Suite PH-D, Ft. Lauderdale, Florida; and SIC, a Seminole Indian Company to be formed by Former Seminole Tribal Chairman James E. Billie and Craig Talesman, 1800 Frank Huff Road, Seminole Reservation, Okeechobee, FL 34974 | Preamble |\n| Agreement date | 30th day of June 2017 | Preamble |\n| Term and expiry | Twenty-four (24) months from the agreement date | Term |\n| Renewal | May be renewed, subject to mutual written approval | Term |\n| Governing law | Laws of the State of Florida | Arbitration |\n| Assignment | Binding on all parties' respective assigns and successors | Miscellaneous |\n| Termination without cause | May be terminated early if mutually agreed to by both parties in writing | Termination |\n| Liability cap | No liability cap stated; each party indemnifies the other for claims arising from its acts or omissions, including legal fees and court/arbitration expenses | Warranties and Indemnification |",
+   "grounding": "partially_supported",
+   "verified": false,
+   "withheld": false,
+   "answer_mode": "llm",
+   "provider": "nvidia:private/nvidia/nemotron-3.5-super-120b-a12b",
+   "corrected": false,
+   "facts": [
+    {
+     "id": "F1",
+     "contract": "04 Seminole Indian Company.pdf",
+     "item": "parties",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly identifies Turnkey Capital Inc. (TKCI) and SIC as parties."
+    },
+    {
+     "id": "F2",
+     "contract": "04 Seminole Indian Company.pdf",
+     "item": "agreement date",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer states 30th day of June 2017, matching the clause text."
+    },
+    {
+     "id": "F3",
+     "contract": "04 Seminole Indian Company.pdf",
+     "item": "term and expiry",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer states twenty-four (24) months, matching the clause text."
+    },
+    {
+     "id": "F4",
+     "contract": "04 Seminole Indian Company.pdf",
+     "item": "renewal",
+     "has_clause": false,
+     "verdict": "unlabelled",
+     "reason": "No renewal clause was found, but the answer describes one (mutual written approval)."
+    },
+    {
+     "id": "F5",
+     "contract": "04 Seminole Indian Company.pdf",
+     "item": "governing law",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer states laws of the State of Florida, matching the clause text."
+    },
+    {
+     "id": "F6",
+     "contract": "04 Seminole Indian Company.pdf",
+     "item": "assignment",
+     "has_clause": false,
+     "verdict": "unlabelled",
+     "reason": "No assignment clause was found, but the answer describes one (binding on assigns/successors)."
+    },
+    {
+     "id": "F7",
+     "contract": "04 Seminole Indian Company.pdf",
+     "item": "termination without cause",
+     "has_clause": false,
+     "verdict": "unlabelled",
+     "reason": "No termination-without-cause clause was found, but the answer describes one (mutual written agreement)."
+    },
+    {
+     "id": "F8",
+     "contract": "04 Seminole Indian Company.pdf",
+     "item": "liability cap",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No liability cap clause was found; answer says no liability cap stated."
+    }
+   ],
+   "false": [],
+   "statements": 16
+  },
+  {
+   "qid": "table_53",
+   "kind": "table",
+   "contracts": [
+    5
+   ],
+   "question": "Make a table of the parties, agreement date, term and expiry, renewal, governing law, assignment, termination without cause and liability cap of this agreement.",
+   "files": [
+    "05 Party B.pdf"
+   ],
+   "status": 200,
+   "seconds": 6.2,
+   "answer": "The table below summarizes the requested items for the Outsourcing Contract on Development of Miaoli Royal Resort Hotel between The HUANG JIA Country CLUB and Recreation Inc. (Party A) and Chang Chen-Bin Architects Office (Party B).\n\n| Item | Detail | Section |\n|---|---|---|\n| Parties | The HUANG JIA Country CLUB and Recreation Inc. (Party A) and Chang Chen-Bin Architects Office (Party B) | Preamble |\n| Agreement date | October 29, 2015 | Preamble |\n| Term and expiry | Not stated in the searched sections | — |\n| Renewal | Not stated in the searched sections | — |\n| Governing law | Laws of the R.O.C. (Taiwan) | Article XI |\n| Assignment | Not stated in the searched sections | — |\n| Termination without cause | Not stated in the searched sections | — |\n| Liability cap | Not stated in the searched sections | — |",
+   "grounding": "partially_supported",
+   "verified": false,
+   "withheld": false,
+   "answer_mode": "llm",
+   "provider": "nvidia:private/nvidia/nemotron-3.5-super-120b-a12b",
+   "corrected": false,
+   "facts": [
+    {
+     "id": "F1",
+     "contract": "05 Party B.pdf",
+     "item": "parties",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Both parties correctly identified with correct Party A/B labels."
+    },
+    {
+     "id": "F2",
+     "contract": "05 Party B.pdf",
+     "item": "agreement date",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Date October 29, 2015 matches clause text exactly."
+    },
+    {
+     "id": "F3",
+     "contract": "05 Party B.pdf",
+     "item": "term and expiry",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No clause found; answer correctly says not stated."
+    },
+    {
+     "id": "F4",
+     "contract": "05 Party B.pdf",
+     "item": "renewal",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No clause found; answer correctly says not stated."
+    },
+    {
+     "id": "F5",
+     "contract": "05 Party B.pdf",
+     "item": "governing law",
+     "has_clause": true,
+     "verdict": "partly",
+     "reason": "Laws of R.O.C. mentioned but Miaoli District Court as competent court omitted."
+    },
+    {
+     "id": "F6",
+     "contract": "05 Party B.pdf",
+     "item": "assignment",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No clause found; answer correctly says not stated."
+    },
+    {
+     "id": "F7",
+     "contract": "05 Party B.pdf",
+     "item": "termination without cause",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No clause found; answer correctly says not stated."
+    },
+    {
+     "id": "F8",
+     "contract": "05 Party B.pdf",
+     "item": "liability cap",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No clause found; answer correctly says not stated."
+    }
+   ],
+   "false": [],
+   "statements": 16
+  },
+  {
+   "qid": "table_103",
+   "kind": "table",
+   "contracts": [
+    6
+   ],
+   "question": "Make a table of the parties, agreement date, term and expiry, renewal, governing law, assignment, termination without cause and liability cap of this agreement.",
+   "files": [
+    "06 Cisco.pdf"
+   ],
+   "status": 200,
+   "seconds": 10.8,
+   "answer": "The following table summarizes the key terms of the Cisco Software License Agreement [v.08.05.03] based on the available contract evidence.\n\n| Item | Detail | Section | Evidence |\n|---|---|---|---|\n| Parties | Cisco Systems, Inc. or its subsidiary licensing the Software (\"Cisco\") and the business entity represented by the downloader/installer/user (\"Customer\") | License |  |\n| Agreement date | Not stated | — |  |\n| Term and expiry | Remains effective until terminated; no fixed expiry date | Term and Termination |  |\n| Renewal | No renewal provision appears in the sections searched | — | — |\n| Governing law | Laws of the State of California, without reference to principles of conflict of laws | Governing Law |  |\n| Assignment | Customer may not transfer, assign or sublicense its license rights; any attempted transfer, assignment or sublicense is void | General Limitations |  |\n| Termination without cause | Customer may terminate at any time by destroying all copies of Software and Documentation | Term and Termination |  |\n| Liability cap | Cisco's, its suppliers' or licensors' liability shall not exceed the price paid by Customer for the Software that gave rise to the claim (or, if part of another Product, the price paid for such other Product) | Disclaimer of Liabilities |  |",
+   "grounding": "partially_supported",
+   "verified": false,
+   "withheld": false,
+   "answer_mode": "llm",
+   "provider": "nvidia:private/nvidia/nemotron-3.5-super-120b-a12b",
+   "corrected": false,
+   "facts": [
+    {
+     "id": "F1",
+     "contract": "06 Cisco.pdf",
+     "item": "parties",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly identifies Cisco Systems, Inc. (or subsidiary) and Customer as parties."
+    },
+    {
+     "id": "F2",
+     "contract": "06 Cisco.pdf",
+     "item": "agreement date",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No clause found; answer correctly states 'Not stated'."
+    },
+    {
+     "id": "F3",
+     "contract": "06 Cisco.pdf",
+     "item": "term and expiry",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states agreement remains effective until terminated with no fixed expiry."
+    },
+    {
+     "id": "F4",
+     "contract": "06 Cisco.pdf",
+     "item": "renewal",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No clause found; answer correctly states no renewal provision."
+    },
+    {
+     "id": "F5",
+     "contract": "06 Cisco.pdf",
+     "item": "governing law",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states California law without conflict of laws principles."
+    },
+    {
+     "id": "F6",
+     "contract": "06 Cisco.pdf",
+     "item": "assignment",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states Customer may not transfer/assign/sublicense; attempts are void."
+    },
+    {
+     "id": "F7",
+     "contract": "06 Cisco.pdf",
+     "item": "termination without cause",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states Customer may terminate by destroying all copies of Software and Documentation."
+    },
+    {
+     "id": "F8",
+     "contract": "06 Cisco.pdf",
+     "item": "liability cap",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states liability cap equals price paid for the Software or other Product."
+    }
+   ],
+   "false": [
+    {
+     "statement": "Governing law section is labeled 'Governing Law'",
+     "contract_says": "The governing law provision appears under the heading 'General Terms Applicable to the Limited Warranty Statement and Software License' — there is no section titled 'Governing Law' in the contract.",
+     "why": "Section name 'Governing Law' does not exist in the contract text."
+    }
+   ],
+   "statements": 14
+  },
+  {
+   "qid": "table_292",
+   "kind": "table",
+   "contracts": [
+    7
+   ],
+   "question": "Make a table of the parties, agreement date, term and expiry, renewal, governing law, assignment, termination without cause and liability cap of this agreement.",
+   "files": [
+    "07 Michael T. Murray, N.D.pdf"
+   ],
+   "status": 200,
+   "seconds": 11.6,
+   "answer": "The following table summarizes the requested items for the Consulting and Licensing Agreement between Emerald Health Sciences Inc., Emerald Health Nutraceuticals Inc., and Michael T. Murray, N.D.\n\n| Item | Detail | Section |\n|---|---|---|\n| Parties | Emerald Health Sciences Inc. (EHS), Emerald Health Nutraceuticals Inc. (EHN), and Michael T. Murray, N.D. (Dr. Murray) | Article 1 |\n| Agreement date | 1st day of September 2016 (Effective Date) | Article 1 |\n| Term and expiry | Dr. Murray's obligations run from the Effective Date until December 31, 2018 (initial Services Term); the Agreement remains in effect for ten years unless terminated earlier | Section 6.1(a)-(b) |\n| Renewal | The Services Term automatically renews for successive two-year terms unless either party gives written notice of non-renewal at least ninety (90) days before the end of the initial or any renewed Services Term | Section 6.1(a) |\n| Governing law | Laws of the State of Arizona, without regard to conflict of law principles | Section 9(1) |\n| Assignment | Dr. Murray shall not assign any rights or obligations without EHS's written consent, which may be withheld or granted in EHS's discretion | Section 9(11) |\n| Termination without cause | EHS or EHN, on the one hand, and Dr. Murray, on the other, may terminate any Services Term by delivering 60 days written notice to the other party | Section 6.2 |\n| Liability cap | No liability cap provision appears in the sections of this contract that were searched. | Not stated |",
+   "grounding": "partially_supported",
+   "verified": false,
+   "withheld": false,
+   "answer_mode": "llm",
+   "provider": "nvidia:private/nvidia/nemotron-3.5-super-120b-a12b",
+   "corrected": false,
+   "facts": [
+    {
+     "id": "F1",
+     "contract": "07 Michael T. Murray, N.D.pdf",
+     "item": "parties",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "All three parties correctly identified: EHS, EHN, and Michael T. Murray, N.D."
+    },
+    {
+     "id": "F2",
+     "contract": "07 Michael T. Murray, N.D.pdf",
+     "item": "agreement date",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Agreement date correctly stated as 1st day of September 2016."
+    },
+    {
+     "id": "F3",
+     "contract": "07 Michael T. Murray, N.D.pdf",
+     "item": "term and expiry",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Services Term until Dec 31, 2018 and ten-year agreement duration both correctly stated."
+    },
+    {
+     "id": "F4",
+     "contract": "07 Michael T. Murray, N.D.pdf",
+     "item": "renewal",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Automatic two-year renewals with 90-day non-renewal notice correctly described."
+    },
+    {
+     "id": "F5",
+     "contract": "07 Michael T. Murray, N.D.pdf",
+     "item": "governing law",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Governing law correctly identified as Arizona, without regard to conflict of law principles."
+    },
+    {
+     "id": "F6",
+     "contract": "07 Michael T. Murray, N.D.pdf",
+     "item": "assignment",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Assignment restriction on Dr. Murray requiring EHS's written consent correctly stated."
+    },
+    {
+     "id": "F7",
+     "contract": "07 Michael T. Murray, N.D.pdf",
+     "item": "termination without cause",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "60-day written notice termination by either side correctly described."
+    },
+    {
+     "id": "F8",
+     "contract": "07 Michael T. Murray, N.D.pdf",
+     "item": "liability cap",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "Answer correctly states no liability cap provision was found, matching the 'no such clause' label."
+    }
+   ],
+   "false": [],
+   "statements": 16
+  },
+  {
+   "qid": "table_395",
+   "kind": "table",
+   "contracts": [
+    8
+   ],
+   "question": "Make a table of the parties, agreement date, term and expiry, renewal, governing law, assignment, termination without cause and liability cap of this agreement.",
+   "files": [
+    "08 Bruce Jenner.pdf"
+   ],
+   "status": 200,
+   "seconds": 8.0,
+   "answer": "The table below summarizes the requested items from the Endorsement Agreement between Bruce Jenner and The Right Solution.\n\n| Item | Detail | Section |\n|---|---|---|\n| Parties | Bruce Jenner, Individual (\"CELEBRITY\"), and The Right Solution, a Nevada Corporation (\"COMPANY\") | Preamble |\n| Agreement date | 1st day of November, 2003 | Preamble |\n| Term and expiry | One year engagement | Section 1 |\n| Renewal | Not stated | Not stated |\n| Governing law | Laws of the State of Nevada and the United States of America | Section 9 |\n| Assignment | Not assignable by either party without the prior written consent of the other | Section 8(v) |\n| Termination without cause | Not stated | Not stated |\n| Liability cap | Not stated | Not stated |",
+   "grounding": "supported",
+   "verified": true,
+   "withheld": false,
+   "answer_mode": "llm",
+   "provider": "nvidia:private/nvidia/nemotron-3.5-super-120b-a12b",
+   "corrected": false,
+   "facts": [
+    {
+     "id": "F1",
+     "contract": "08 Bruce Jenner.pdf",
+     "item": "parties",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly identifies Bruce Jenner as CELEBRITY and The Right Solution as COMPANY."
+    },
+    {
+     "id": "F2",
+     "contract": "08 Bruce Jenner.pdf",
+     "item": "agreement date",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer states November 1, 2003, matching the clause text."
+    },
+    {
+     "id": "F3",
+     "contract": "08 Bruce Jenner.pdf",
+     "item": "term and expiry",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states one year engagement as the term."
+    },
+    {
+     "id": "F4",
+     "contract": "08 Bruce Jenner.pdf",
+     "item": "renewal",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No clause found; answer says 'Not stated.'"
+    },
+    {
+     "id": "F5",
+     "contract": "08 Bruce Jenner.pdf",
+     "item": "governing law",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states Nevada and US laws as governing law."
+    },
+    {
+     "id": "F6",
+     "contract": "08 Bruce Jenner.pdf",
+     "item": "assignment",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states not assignable without prior written consent of the other party."
+    },
+    {
+     "id": "F7",
+     "contract": "08 Bruce Jenner.pdf",
+     "item": "termination without cause",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No clause found; answer says 'Not stated.'"
+    },
+    {
+     "id": "F8",
+     "contract": "08 Bruce Jenner.pdf",
+     "item": "liability cap",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No clause found; answer says 'Not stated.'"
+    }
+   ],
+   "false": [],
+   "statements": 16
+  },
+  {
+   "qid": "table_343",
+   "kind": "table",
+   "contracts": [
+    9
+   ],
+   "question": "Make a table of the parties, agreement date, term and expiry, renewal, governing law, assignment, termination without cause and liability cap of this agreement.",
+   "files": [
+    "09 Diplomat Direct Marketing Corporation.pdf"
+   ],
+   "status": 200,
+   "seconds": 12.1,
+   "answer": "The following table summarizes the key terms of the Online Hosting Agreement between Diplomat Direct Marketing Corporation and Tadeo E-Commerce Corp.\n\n| Item | Detail | Section |\n|---|---|---|\n| Parties | Diplomat Direct Marketing Corporation, a Delaware corporation (\"Diplomat\"), and Tadeo E-Commerce Corp., a Delaware corporation (\"Tadeo\") | Preamble |\n| Agreement date | Effective as of June 1, 1999; executed as of June 30, 1999 | Preamble; Section 10 |\n| Term and expiry | Begins on the Effective Date and continues for 12 months thereafter (the \"Period\") | Section 3(a) |\n| Renewal | Either party may extend for an additional one year (\"Additional Period\") with at least sixty (60) days advance written notice before the end of the Period | Section 3(b) |\n| Governing law | Internal laws of the State of New York | Section 10(b) |\n| Assignment | Neither party may assign without the other's prior written consent, except Tadeo may assign to any subsidiary or affiliated entity without consent; either party may assign to a Permitted Assignee (acquisition by stock purchase, merger, or substantially all assets) | Section 10(a) |\n| Termination without cause | Tadeo may terminate upon 60 days written notice to Diplomat; Diplomat may terminate upon 60 days advance written notice of termination | Section 3(c)(vi), 3(d)(vi) |\n| Liability cap | Not stated in the available contract evidence | — |",
+   "grounding": "supported",
+   "verified": true,
+   "withheld": false,
+   "answer_mode": "llm",
+   "provider": "nvidia:private/nvidia/nemotron-3.5-super-120b-a12b",
+   "corrected": false,
+   "facts": [
+    {
+     "id": "F1",
+     "contract": "09 Diplomat Direct Marketing Corporation.pdf",
+     "item": "parties",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly identifies Diplomat Direct Marketing Corporation and Tadeo E-Commerce Corp. as parties."
+    },
+    {
+     "id": "F2",
+     "contract": "09 Diplomat Direct Marketing Corporation.pdf",
+     "item": "agreement date",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer states June 1, 1999 as effective date, matching the clause text."
+    },
+    {
+     "id": "F3",
+     "contract": "09 Diplomat Direct Marketing Corporation.pdf",
+     "item": "term and expiry",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states 12-month term beginning on the Effective Date."
+    },
+    {
+     "id": "F4",
+     "contract": "09 Diplomat Direct Marketing Corporation.pdf",
+     "item": "renewal",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly describes one-year extension with 60 days advance written notice."
+    },
+    {
+     "id": "F5",
+     "contract": "09 Diplomat Direct Marketing Corporation.pdf",
+     "item": "governing law",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states New York internal laws as governing law."
+    },
+    {
+     "id": "F6",
+     "contract": "09 Diplomat Direct Marketing Corporation.pdf",
+     "item": "assignment",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer captures the no-assignment rule, Tadeo subsidiary exception, and void ab initio concept."
+    },
+    {
+     "id": "F7",
+     "contract": "09 Diplomat Direct Marketing Corporation.pdf",
+     "item": "termination without cause",
+     "has_clause": true,
+     "verdict": "partly",
+     "reason": "Clause only mentions Diplomat giving Tadeo 60 days notice; answer adds Tadeo terminating Diplomat, which is not in the clause."
+    },
+    {
+     "id": "F8",
+     "contract": "09 Diplomat Direct Marketing Corporation.pdf",
+     "item": "liability cap",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No clause found; answer correctly states not stated."
+    }
+   ],
+   "false": [],
+   "statements": 14
+  },
+  {
+   "qid": "table_134",
+   "kind": "table",
+   "contracts": [
+    11
+   ],
+   "question": "Make a table of the parties, agreement date, term and expiry, renewal, governing law, assignment, termination without cause and liability cap of this agreement.",
+   "files": [
+    "11 JingWei HengTong Technology.pdf"
+   ],
+   "status": 200,
+   "seconds": 11.3,
+   "answer": "The table below summarizes the requested terms of the Intellectual Property Agreement between JingWei HengTong Technology (ShenZhen) Co., Ltd. and ShenZhen JingWei Communication Co., Ltd.\n\n| Item | Detail | Section |\n|---|---|---|\n| Parties | Party A: JingWei HengTong Technology (ShenZhen) Co., Ltd.; Party B: ShenZhen JingWei Communication Co., Ltd. | Preamble |\n| Agreement date | February 08, 2007 | Preamble |\n| Term and expiry | Five (5) years from the execution date | Section 6.1 |\n| Renewal | May be extended by both parties in writing upon expiration; extension term decided by consultation | Section 6.2 |\n| Governing law | Laws of the PRC | Section 12 |\n| Assignment | Party B may not assign, pledge, or sublicense its rights and obligations without Party A's prior written consent | Section 11 |\n| Termination without cause | Party A may terminate at any time with 30 days' written notice to Party B | Section 7.1 |\n| Liability cap | Not stated in the searched sections | Section 8.2 |",
+   "grounding": "partially_supported",
+   "verified": false,
+   "withheld": false,
+   "answer_mode": "llm",
+   "provider": "nvidia:private/nvidia/nemotron-3.5-super-120b-a12b",
+   "corrected": false,
+   "facts": [
+    {
+     "id": "F1",
+     "contract": "11 JingWei HengTong Technology.pdf",
+     "item": "parties",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly identifies both parties: JingWei HengTong Technology (ShenZhen) and ShenZhen JingWei Communication Co., Ltd."
+    },
+    {
+     "id": "F2",
+     "contract": "11 JingWei HengTong Technology.pdf",
+     "item": "agreement date",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer states February 08, 2007, matching the clause text."
+    },
+    {
+     "id": "F3",
+     "contract": "11 JingWei HengTong Technology.pdf",
+     "item": "term and expiry",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer states five (5) years, matching the clause text."
+    },
+    {
+     "id": "F4",
+     "contract": "11 JingWei HengTong Technology.pdf",
+     "item": "renewal",
+     "has_clause": false,
+     "verdict": "unlabelled",
+     "reason": "No renewal clause was found by lawyers, but the answer describes one (Section 6.2)."
+    },
+    {
+     "id": "F5",
+     "contract": "11 JingWei HengTong Technology.pdf",
+     "item": "governing law",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer states laws of the PRC, matching the clause text."
+    },
+    {
+     "id": "F6",
+     "contract": "11 JingWei HengTong Technology.pdf",
+     "item": "assignment",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states Party B cannot assign, pledge, or sublicense without Party A's prior written consent."
+    },
+    {
+     "id": "F7",
+     "contract": "11 JingWei HengTong Technology.pdf",
+     "item": "termination without cause",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states Party A may terminate at any time with 30 days' written notice."
+    },
+    {
+     "id": "F8",
+     "contract": "11 JingWei HengTong Technology.pdf",
+     "item": "liability cap",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No liability cap clause was found, and the answer says 'not stated,' which is consistent."
+    }
+   ],
+   "false": [],
+   "statements": 10
+  },
+  {
+   "qid": "table_171",
+   "kind": "table",
+   "contracts": [
+    10
+   ],
+   "question": "Make a table of the parties, agreement date, term and expiry, renewal, governing law, assignment, termination without cause and liability cap of this agreement.",
+   "files": [
+    "10 PEY DIRT, INC..pdf"
+   ],
+   "status": 200,
+   "seconds": 35.8,
+   "answer": "The table below summarizes the key terms of the Endorsement Agreement between Famous Fixins, Inc. and Pey Dirt, Inc.\n\n| Item | Detail | Section |\n|---|---|---|\n| Parties | Famous Fixins, Inc. (\"Company\") and Pey Dirt, Inc. (\"Pey Dirt\") | Preamble |\n| Agreement date | May 31, 1999 | Preamble |\n| Term and expiry | Commencing May 31, 1999 and concluding May 31, 2000 | Section 5(a) |\n| Renewal | Not stated in the searched sections | — |\n| Governing law | Law of Tennessee | Section 23 |\n| Assignment | Pey Dirt may assign monetary benefits at any time and may assign the Agreement to Manning at any time; Company may not transfer or assign without Pey Dirt's prior written consent | Section 19 |\n| Termination without cause | Pey Dirt may terminate the Contract Period by written notice on or before sixty (60) days after receiving notice of Company's merger or consolidation | Section 19 |\n| Liability cap | Manning or Pey Dirt liable to Company only up to royalties actually received by Pey Dirt, excluding expense reimbursement; no special, consequential, indirect, exemplary or punitive damages | Section 28 |",
+   "grounding": "partially_supported",
+   "verified": false,
+   "withheld": false,
+   "answer_mode": "llm",
+   "provider": "nvidia:private/nvidia/nemotron-3.5-super-120b-a12b",
+   "corrected": true,
+   "facts": [
+    {
+     "id": "F1",
+     "contract": "10 PEY DIRT, INC..pdf",
+     "item": "parties",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly identifies Famous Fixins, Inc. (Company) and Pey Dirt, Inc. as parties."
+    },
+    {
+     "id": "F2",
+     "contract": "10 PEY DIRT, INC..pdf",
+     "item": "agreement date",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states agreement date as May 31, 1999."
+    },
+    {
+     "id": "F3",
+     "contract": "10 PEY DIRT, INC..pdf",
+     "item": "term and expiry",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states term from May 31, 1999 to May 31, 2000."
+    },
+    {
+     "id": "F4",
+     "contract": "10 PEY DIRT, INC..pdf",
+     "item": "renewal",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No renewal clause found; answer says 'not stated,' which is correct."
+    },
+    {
+     "id": "F5",
+     "contract": "10 PEY DIRT, INC..pdf",
+     "item": "governing law",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states governing law as Tennessee."
+    },
+    {
+     "id": "F6",
+     "contract": "10 PEY DIRT, INC..pdf",
+     "item": "assignment",
+     "has_clause": true,
+     "verdict": "partly",
+     "reason": "Company assignment restriction is correct, but Pey Dirt/Manning assignment rights are not in the clause text."
+    },
+    {
+     "id": "F7",
+     "contract": "10 PEY DIRT, INC..pdf",
+     "item": "termination without cause",
+     "has_clause": false,
+     "verdict": "wrong",
+     "reason": "No termination-without-cause clause found, but answer describes a merger-triggered termination right from the assignment clause."
+    },
+    {
+     "id": "F8",
+     "contract": "10 PEY DIRT, INC..pdf",
+     "item": "liability cap",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states both the exclusion of special/consequential damages and the royalty-based liability cap."
+    }
+   ],
+   "false": [
+    {
+     "statement": "Term and expiry — Section 5(a)",
+     "contract_says": "Section 1(a): \"Contract Period\" shall mean that period of time commencing as of May 31, 1999 and concluding May 31, 2000.",
+     "why": "Contract Period is defined in Section 1(a), not Section 5(a)."
+    }
+   ],
+   "statements": 16
+  },
+  {
+   "qid": "comparison_13_323",
+   "kind": "comparison",
+   "contracts": [
+    0,
+    1
+   ],
+   "question": "Compare the term and expiry, renewal, governing law, assignment, termination without cause and liability cap of these two agreements.",
+   "files": [
+    "00 Premier Biomedical, Inc..pdf",
+    "01 Fox Mobile Entertainment, Inc..pdf"
+   ],
+   "status": 200,
+   "seconds": 21.1,
+   "answer": "| Item | 00 Premier Biomedical, Inc..pdf | 01 Fox Mobile Entertainment, Inc..pdf |\n|---|---|---|\n| Term and expiry | Not stated | Licensee's term of exclusivity for KOH Video Clips expires October 29, 2005; right and license to distribute KOH Video Clips expires twelve (12) months after the initial theatrical release of \"KINGDOM OF HEAVEN\" |\n| Renewal | Not stated | Not stated |\n| Governing law | Commonwealth of Pennsylvania, venue in Mercer County, Pennsylvania (Section 8) | Not stated |\n| Assignment | Marv consents to Premier assigning its rights in the 2010 Agreement/2020 Agreement to THI | Fox Mobile Entertainment, Inc. is substituted for Twentieth Century Fox Licensing and Merchandising as \"Fox\" under the Agreement pursuant to an assignment dated October 1, 2005 |\n| Termination without cause | Not stated | Not stated |\n| Liability cap | Not stated | Not stated |\n\n- The Premier agreement expressly addresses assignment (Marv's consent to Premier assigning rights to THI) and governing law (Pennsylvania), while the Fox agreement addresses assignment (substitution of Fox Mobile Entertainment, Inc. as \"Fox\") but is silent on governing law, renewal, termination without cause, and liability cap.\n- Neither agreement's searched sections state a term and expiry, renewal, termination without cause, or liability cap for Premier, nor renewal, termination without cause, or liability cap for Fox; Fox only states an exclusivity term and distribution license expiry for KOH Video Clips.",
+   "grounding": "partially_supported",
+   "verified": false,
+   "withheld": false,
+   "answer_mode": "llm",
+   "provider": "nvidia:private/nvidia/nemotron-3.5-super-120b-a12b",
+   "corrected": false,
+   "facts": [
+    {
+     "id": "F1",
+     "contract": "00 Premier Biomedical, Inc..pdf",
+     "item": "term and expiry",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No clause found; answer says 'Not stated' for Premier term and expiry."
+    },
+    {
+     "id": "F2",
+     "contract": "00 Premier Biomedical, Inc..pdf",
+     "item": "renewal",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No clause found; answer says 'Not stated' for Premier renewal."
+    },
+    {
+     "id": "F3",
+     "contract": "00 Premier Biomedical, Inc..pdf",
+     "item": "governing law",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Clause specifies Pennsylvania law; answer correctly states Pennsylvania as governing law."
+    },
+    {
+     "id": "F4",
+     "contract": "00 Premier Biomedical, Inc..pdf",
+     "item": "assignment",
+     "has_clause": false,
+     "verdict": "unlabelled",
+     "reason": "No assignment clause was found, but answer describes one (Marv's consent to assign to THI)."
+    },
+    {
+     "id": "F5",
+     "contract": "00 Premier Biomedical, Inc..pdf",
+     "item": "termination without cause",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No clause found; answer says 'Not stated' for Premier termination without cause."
+    },
+    {
+     "id": "F6",
+     "contract": "00 Premier Biomedical, Inc..pdf",
+     "item": "liability cap",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No clause found; answer says 'Not stated' for Premier liability cap."
+    },
+    {
+     "id": "F7",
+     "contract": "01 Fox Mobile Entertainment, Inc..pdf",
+     "item": "term and expiry",
+     "has_clause": false,
+     "verdict": "unlabelled",
+     "reason": "No clause found, but answer describes term/expiry details for Fox agreement."
+    },
+    {
+     "id": "F8",
+     "contract": "01 Fox Mobile Entertainment, Inc..pdf",
+     "item": "renewal",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No clause found; answer says 'Not stated' for Fox renewal."
+    },
+    {
+     "id": "F9",
+     "contract": "01 Fox Mobile Entertainment, Inc..pdf",
+     "item": "governing law",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No clause found; answer says 'Not stated' for Fox governing law."
+    },
+    {
+     "id": "F10",
+     "contract": "01 Fox Mobile Entertainment, Inc..pdf",
+     "item": "assignment",
+     "has_clause": false,
+     "verdict": "unlabelled",
+     "reason": "No assignment clause was found, but answer describes one (Fox Mobile substitution)."
+    },
+    {
+     "id": "F11",
+     "contract": "01 Fox Mobile Entertainment, Inc..pdf",
+     "item": "termination without cause",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No clause found; answer says 'Not stated' for Fox termination without cause."
+    },
+    {
+     "id": "F12",
+     "contract": "01 Fox Mobile Entertainment, Inc..pdf",
+     "item": "liability cap",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No clause found; answer says 'Not stated' for Fox liability cap."
+    }
+   ],
+   "false": [],
+   "statements": 14
+  },
+  {
+   "qid": "comparison_349_216",
+   "kind": "comparison",
+   "contracts": [
+    2,
+    3
+   ],
+   "question": "Compare the term and expiry, renewal, governing law, assignment, termination without cause and liability cap of these two agreements.",
+   "files": [
+    "02 Charity Tunes Inc..pdf",
+    "03 LifeUSA  Envision  Health,  Inc..pdf"
+   ],
+   "status": 200,
+   "seconds": 15.6,
+   "answer": "| Item | 03 LifeUSA / Envision Health, Inc. | 02 Charity Tunes Inc. |\n|---|---|---|\n| Term and expiry | Two (2) years from the Effective Date (Dec. 8, 2005) | Not stated |\n| Renewal | Automatic annual renewals unless either party gives sixty (60) days' notice of termination prior to the renewal date | Not stated |\n| Governing law | Laws of the State of Colorado | Laws of the Province of Ontario and federal laws of Canada applicable therein; exclusive jurisdiction of courts in Toronto, Ontario |\n| Assignment | Right to assign all or part of rights to any wholly owned subsidiary or affiliate without consent; any other assignment requires prior written consent of the other Party | May not be assigned by either party without the written consent of the other; binding upon successors |\n| Termination without cause | Not stated — termination is only for material breach (with 30 days to cure), bankruptcy, breach of confidentiality, government legislative interference, or force majeure beyond 60 days | Not stated |\n| Liability cap | Not stated — each party indemnifies the other for specified claims (patent infringement by SIERRA; warranty/product liability by ENVISION) but no aggregate cap appears | Not stated |\n\n- The LifeUSA/Envision agreement has a defined two-year term with automatic annual renewals, while the Charity Tunes agreement states neither a term nor a renewal mechanism.\n- LifeUSA/Envision permits assignment to wholly owned subsidiaries or affiliates without consent, whereas Charity Tunes prohibits any assignment without the other party's written consent.\n- Neither agreement states a termination-without-cause right or a liability cap; LifeUSA/Envision terminates only for cause or specified events, and both agreements contain indemnities but no aggregate cap.",
+   "grounding": "partially_supported",
+   "verified": false,
+   "withheld": false,
+   "answer_mode": "llm",
+   "provider": "nvidia:private/nvidia/nemotron-3.5-super-120b-a12b",
+   "corrected": false,
+   "facts": [
+    {
+     "id": "F1",
+     "contract": "02 Charity Tunes Inc..pdf",
+     "item": "term and expiry",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "Answer says 'Not stated' for Charity Tunes term and expiry, matching no clause found."
+    },
+    {
+     "id": "F2",
+     "contract": "02 Charity Tunes Inc..pdf",
+     "item": "renewal",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "Answer says 'Not stated' for Charity Tunes renewal, matching no clause found."
+    },
+    {
+     "id": "F3",
+     "contract": "02 Charity Tunes Inc..pdf",
+     "item": "governing law",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states Ontario and federal laws of Canada for Charity Tunes governing law."
+    },
+    {
+     "id": "F4",
+     "contract": "02 Charity Tunes Inc..pdf",
+     "item": "assignment",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states no assignment without written consent and binding on successors."
+    },
+    {
+     "id": "F5",
+     "contract": "02 Charity Tunes Inc..pdf",
+     "item": "termination without cause",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "Answer says 'Not stated' for Charity Tunes termination without cause, matching no clause found."
+    },
+    {
+     "id": "F6",
+     "contract": "02 Charity Tunes Inc..pdf",
+     "item": "liability cap",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "Answer says 'Not stated' for Charity Tunes liability cap, matching no clause found."
+    },
+    {
+     "id": "F7",
+     "contract": "03 LifeUSA  Envision  Health,  Inc..pdf",
+     "item": "term and expiry",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states two-year term from Effective Date for LifeUSA/Envision."
+    },
+    {
+     "id": "F8",
+     "contract": "03 LifeUSA  Envision  Health,  Inc..pdf",
+     "item": "renewal",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states automatic annual renewals with 60 days' notice to prevent renewal."
+    },
+    {
+     "id": "F9",
+     "contract": "03 LifeUSA  Envision  Health,  Inc..pdf",
+     "item": "governing law",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly identifies Colorado as the governing law for LifeUSA/Envision."
+    },
+    {
+     "id": "F10",
+     "contract": "03 LifeUSA  Envision  Health,  Inc..pdf",
+     "item": "assignment",
+     "has_clause": true,
+     "verdict": "partly",
+     "reason": "Answer mentions subsidiary/affiliate assignment right not in clause text; core consent requirement is correct."
+    },
+    {
+     "id": "F11",
+     "contract": "03 LifeUSA  Envision  Health,  Inc..pdf",
+     "item": "termination without cause",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "Answer says 'Not stated' for LifeUSA/Envision termination without cause, matching no clause found."
+    },
+    {
+     "id": "F12",
+     "contract": "03 LifeUSA  Envision  Health,  Inc..pdf",
+     "item": "liability cap",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "Answer says 'Not stated' for LifeUSA/Envision liability cap, matching no clause found."
+    }
+   ],
+   "false": [],
+   "statements": 22
+  },
+  {
+   "qid": "comparison_263_53",
+   "kind": "comparison",
+   "contracts": [
+    4,
+    5
+   ],
+   "question": "Compare the term and expiry, renewal, governing law, assignment, termination without cause and liability cap of these two agreements.",
+   "files": [
+    "04 Seminole Indian Company.pdf",
+    "05 Party B.pdf"
+   ],
+   "status": 200,
+   "seconds": 11.9,
+   "answer": "| Item | 04 Seminole Indian Company.pdf | 05 Party B.pdf |\n|---|---|---|\n| Term and expiry | Twenty-four (24) months from June 30, 2017 | Not stated |\n| Renewal | May be renewed subject to mutual written approval | Not stated |\n| Governing law | Laws of the State of Florida | Laws of the R.O.C. (Taiwan), with the Miaoli District Court of Taiwan as competent court of first instance for revoking arbitration results |\n| Assignment | Not stated | Not stated |\n| Termination without cause | Not stated; early termination only by mutual written agreement or for cause | Not stated |\n| Liability cap | Not stated; TKCI has no liability for failure to obtain financing, and no liability will be attributed to TKCI in connection with issuance of equity or securities | Not stated |\n\n- The Seminole agreement has a fixed 24-month term beginning June 30, 2017, while the Party B outsourcing contract states no term or expiry.\n- Only the Seminole agreement addresses renewal, requiring mutual written approval; Party B is silent on renewal.\n- Governing law differs: Florida law for the Seminole agreement versus R.O.C. law and the Miaoli District Court of Taiwan for Party B.",
+   "grounding": "partially_supported",
+   "verified": false,
+   "withheld": false,
+   "answer_mode": "llm",
+   "provider": "nvidia:private/nvidia/nemotron-3.5-super-120b-a12b",
+   "corrected": false,
+   "facts": [
+    {
+     "id": "F1",
+     "contract": "04 Seminole Indian Company.pdf",
+     "item": "term and expiry",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states 24-month term; extra start date detail is fine."
+    },
+    {
+     "id": "F2",
+     "contract": "04 Seminole Indian Company.pdf",
+     "item": "renewal",
+     "has_clause": false,
+     "verdict": "wrong",
+     "reason": "No renewal clause found, but answer describes one ('mutual written approval')."
+    },
+    {
+     "id": "F3",
+     "contract": "04 Seminole Indian Company.pdf",
+     "item": "governing law",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states Florida law as governing law."
+    },
+    {
+     "id": "F4",
+     "contract": "04 Seminole Indian Company.pdf",
+     "item": "assignment",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No assignment clause found; answer correctly says 'Not stated'."
+    },
+    {
+     "id": "F5",
+     "contract": "04 Seminole Indian Company.pdf",
+     "item": "termination without cause",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No termination-without-cause clause found; answer says 'Not stated' with extra detail."
+    },
+    {
+     "id": "F6",
+     "contract": "04 Seminole Indian Company.pdf",
+     "item": "liability cap",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No liability cap clause found; answer says 'Not stated' with extra detail."
+    },
+    {
+     "id": "F7",
+     "contract": "05 Party B.pdf",
+     "item": "term and expiry",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No term/expiry clause found; answer correctly says 'Not stated'."
+    },
+    {
+     "id": "F8",
+     "contract": "05 Party B.pdf",
+     "item": "renewal",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No renewal clause found; answer correctly says 'Not stated'."
+    },
+    {
+     "id": "F9",
+     "contract": "05 Party B.pdf",
+     "item": "governing law",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly identifies R.O.C. law and Miaoli District Court of Taiwan."
+    },
+    {
+     "id": "F10",
+     "contract": "05 Party B.pdf",
+     "item": "assignment",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No assignment clause found; answer correctly says 'Not stated'."
+    },
+    {
+     "id": "F11",
+     "contract": "05 Party B.pdf",
+     "item": "termination without cause",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No termination-without-cause clause found; answer correctly says 'Not stated'."
+    },
+    {
+     "id": "F12",
+     "contract": "05 Party B.pdf",
+     "item": "liability cap",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No liability cap clause found; answer correctly says 'Not stated'."
+    }
+   ],
+   "false": [
+    {
+     "statement": "Assignment: Not stated (for Contract 04)",
+     "contract_says": "This Agreement shall be binding on all parties' respective assigns and successors.",
+     "why": "Contract 04 Section 11.4 explicitly addresses assignment; it is not 'not stated'."
+    }
+   ],
+   "statements": 18
+  },
+  {
+   "qid": "comparison_103_292",
+   "kind": "comparison",
+   "contracts": [
+    6,
+    7
+   ],
+   "question": "Compare the term and expiry, renewal, governing law, assignment, termination without cause and liability cap of these two agreements.",
+   "files": [
+    "06 Cisco.pdf",
+    "07 Michael T. Murray, N.D.pdf"
+   ],
+   "status": 200,
+   "seconds": 19.0,
+   "answer": "| Item | 06 Cisco.pdf | 07 Michael T. Murray, N.D.pdf |\n|---|---|---|\n| Term and expiry | Effective until terminated; no fixed expiry date | Effective as of the Effective Date; initial Services Term until December 31, 2018; agreement remains in effect for ten years unless terminated under Sections 6.1(a) or 6.2(b) |\n| Renewal | Not stated | Automatically renewed for successive two-year terms unless either party gives written notice of non-renewal at least ninety (90) days before the end of the initial or any renewed Services Term |\n| Governing law | State of California, without reference to conflict of laws | State of Arizona without regard to conflict of law principles |\n| Assignment | Customer may not transfer, assign or sublicense its license rights; any attempted transfer, assignment or sublicense is void | Dr. Murray may not assign any rights or obligations without EHS's written consent, which may be withheld or granted in EHS's discretion |\n| Termination without cause | Customer may terminate at any time by destroying all copies of Software and Documentation | EHS or EHN, on the one hand, and Dr. Murray, on the other, may terminate any Services Term by delivering 60 days written notice to the other party |\n| Liability cap | Cisco's or its suppliers' or licensors' liability shall not exceed the price paid by Customer for the Software that gave rise to the claim, or if the Software is part of another Product, the price paid for such other Product | Not stated |\n\n- The Cisco agreement has no fixed expiry and no renewal provision, while the Murray agreement runs for ten years with automatic two-year renewals unless 90 days' non-renewal notice is given.\n- Cisco's liability is capped at the price paid for the Software, whereas the Murray agreement states no liability cap.\n- Assignment under Cisco is prohibited outright and void if attempted, while Dr. Murray may assign only with EHS's written consent.",
+   "grounding": "partially_supported",
+   "verified": false,
+   "withheld": false,
+   "answer_mode": "llm",
+   "provider": "nvidia:private/nvidia/nemotron-3.5-super-120b-a12b",
+   "corrected": false,
+   "facts": [
+    {
+     "id": "F1",
+     "contract": "06 Cisco.pdf",
+     "item": "term and expiry",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states Cisco agreement is effective until terminated with no fixed expiry, and Murray agreement details match clause text."
+    },
+    {
+     "id": "F2",
+     "contract": "06 Cisco.pdf",
+     "item": "renewal",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "Answer says 'Not stated' for Cisco renewal, matching the finding of no such clause."
+    },
+    {
+     "id": "F3",
+     "contract": "06 Cisco.pdf",
+     "item": "governing law",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly identifies California law without reference to conflict of laws for Cisco."
+    },
+    {
+     "id": "F4",
+     "contract": "06 Cisco.pdf",
+     "item": "assignment",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states Customer may not transfer/assign/sublicense and any attempt is void."
+    },
+    {
+     "id": "F5",
+     "contract": "06 Cisco.pdf",
+     "item": "termination without cause",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states Customer may terminate by destroying all copies of Software and Documentation."
+    },
+    {
+     "id": "F6",
+     "contract": "06 Cisco.pdf",
+     "item": "liability cap",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states liability cap equals price paid for the Software or the other Product."
+    },
+    {
+     "id": "F7",
+     "contract": "07 Michael T. Murray, N.D.pdf",
+     "item": "term and expiry",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states initial Services Term until Dec 31, 2018 and ten-year agreement term with termination exceptions."
+    },
+    {
+     "id": "F8",
+     "contract": "07 Michael T. Murray, N.D.pdf",
+     "item": "renewal",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly describes automatic two-year renewals with 90 days' non-renewal notice."
+    },
+    {
+     "id": "F9",
+     "contract": "07 Michael T. Murray, N.D.pdf",
+     "item": "governing law",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly identifies Arizona law without regard to conflict of law principles."
+    },
+    {
+     "id": "F10",
+     "contract": "07 Michael T. Murray, N.D.pdf",
+     "item": "assignment",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states Dr. Murray cannot assign without EHS's written consent, discretionary."
+    },
+    {
+     "id": "F11",
+     "contract": "07 Michael T. Murray, N.D.pdf",
+     "item": "termination without cause",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states either party may terminate any Services Term with 60 days written notice."
+    },
+    {
+     "id": "F12",
+     "contract": "07 Michael T. Murray, N.D.pdf",
+     "item": "liability cap",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "Answer says 'Not stated' for Murray liability cap, matching the finding of no such clause."
+    }
+   ],
+   "false": [],
+   "statements": 24
+  },
+  {
+   "qid": "comparison_395_343",
+   "kind": "comparison",
+   "contracts": [
+    8,
+    9
+   ],
+   "question": "Compare the term and expiry, renewal, governing law, assignment, termination without cause and liability cap of these two agreements.",
+   "files": [
+    "08 Bruce Jenner.pdf",
+    "09 Diplomat Direct Marketing Corporation.pdf"
+   ],
+   "status": 200,
+   "seconds": 25.4,
+   "answer": "| Item | 09 Diplomat Direct Marketing Corporation.pdf | 08 Bruce Jenner.pdf |\n|---|---|---|\n| Term and expiry | 12 months from the Effective Date (June 1, 1999) | Not stated |\n| Renewal | One additional year upon at least 60 days' advance written notice before the end of the Period, by Diplomat or Tadeo if not in default | Not stated |\n| Governing law | Internal laws of the State of New York | Laws of the State of Nevada and the United States of America |\n| Assignment | Neither party may assign without prior written consent, except Tadeo may assign to a subsidiary or affiliate without consent, and either party may assign to a Permitted Assignee (acquisition by stock purchase, merger, or substantially all assets) | Neither party may assign without prior written consent of the other |\n| Termination without cause | Tadeo may terminate upon at least 60 days' advance written notice to Diplomat; Diplomat may terminate upon at least 60 days' advance written notice of termination | Not stated |\n| Liability cap | Not stated | Not stated |\n\n- Diplomat's term is fixed at 12 months from June 1, 1999, while the Bruce Jenner agreement's term and expiry are not stated in the searched sections.\n- Diplomat allows renewal for one additional year with 60 days' notice; the Bruce Jenner agreement contains no renewal provision in the searched sections.\n- Diplomat is governed by New York law, whereas the Bruce Jenner agreement is governed by Nevada and U.S. law.\n- Neither agreement states a liability cap in the sections searched.",
+   "grounding": "partially_supported",
+   "verified": false,
+   "withheld": false,
+   "answer_mode": "llm",
+   "provider": "nvidia:private/nvidia/nemotron-3.5-super-120b-a12b",
+   "corrected": false,
+   "facts": [
+    {
+     "id": "F1",
+     "contract": "08 Bruce Jenner.pdf",
+     "item": "term and expiry",
+     "has_clause": true,
+     "verdict": "wrong",
+     "reason": "Clause states a one-year engagement; answer says 'Not stated'."
+    },
+    {
+     "id": "F2",
+     "contract": "08 Bruce Jenner.pdf",
+     "item": "renewal",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No renewal clause found; answer says 'Not stated'."
+    },
+    {
+     "id": "F3",
+     "contract": "08 Bruce Jenner.pdf",
+     "item": "governing law",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states Nevada and U.S. law as governing law."
+    },
+    {
+     "id": "F4",
+     "contract": "08 Bruce Jenner.pdf",
+     "item": "assignment",
+     "has_clause": true,
+     "verdict": "wrong",
+     "reason": "Clause says agreement is NOT assignable; answer says neither party may assign without consent."
+    },
+    {
+     "id": "F5",
+     "contract": "08 Bruce Jenner.pdf",
+     "item": "termination without cause",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No termination-without-cause clause found; answer says 'Not stated'."
+    },
+    {
+     "id": "F6",
+     "contract": "08 Bruce Jenner.pdf",
+     "item": "liability cap",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No liability cap found; answer says 'Not stated'."
+    },
+    {
+     "id": "F7",
+     "contract": "09 Diplomat Direct Marketing Corporation.pdf",
+     "item": "term and expiry",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states 12-month term from Effective Date."
+    },
+    {
+     "id": "F8",
+     "contract": "09 Diplomat Direct Marketing Corporation.pdf",
+     "item": "renewal",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly describes one-year renewal with 60 days' notice, no default."
+    },
+    {
+     "id": "F9",
+     "contract": "09 Diplomat Direct Marketing Corporation.pdf",
+     "item": "governing law",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states New York internal laws as governing law."
+    },
+    {
+     "id": "F10",
+     "contract": "09 Diplomat Direct Marketing Corporation.pdf",
+     "item": "assignment",
+     "has_clause": true,
+     "verdict": "partly",
+     "reason": "Consent requirement and Tadeo subsidiary exception correct, but adds 'Permitted Assignee' not in clause."
+    },
+    {
+     "id": "F11",
+     "contract": "09 Diplomat Direct Marketing Corporation.pdf",
+     "item": "termination without cause",
+     "has_clause": true,
+     "verdict": "partly",
+     "reason": "Clause only mentions Diplomat giving notice; answer adds Tadeo termination right not in clause."
+    },
+    {
+     "id": "F12",
+     "contract": "09 Diplomat Direct Marketing Corporation.pdf",
+     "item": "liability cap",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No liability cap found; answer says 'Not stated'."
+    }
+   ],
+   "false": [
+    {
+     "statement": "Bruce Jenner term and expiry: Not stated",
+     "contract_says": "The COMPANY agrees to a one year engagement to contract the CELEBRITY",
+     "why": "Contract 08 Section 1 states a one year engagement, so the term is stated."
+    },
+    {
+     "statement": "Bruce Jenner renewal: Not stated",
+     "contract_says": "The COMPANY agrees to a one year engagement",
+     "why": "The one-year term is stated; saying term/renewal is not stated is misleading."
+    },
+    {
+     "statement": "Diplomat's term is fixed at 12 months from June 1, 1999",
+     "contract_says": "shall continue for a period of 12 months thereafter (the \"Period\")",
+     "why": "The term is not fixed; either party may extend for an additional year."
+    },
+    {
+     "statement": "the Bruce Jenner agreement's term and expiry are not stated in the searched sections",
+     "contract_says": "The COMPANY agrees to a one year engagement to contract the CELEBRITY",
+     "why": "Contract 08 Section 1 clearly states a one-year engagement term."
+    }
+   ],
+   "statements": 16
+  },
+  {
+   "qid": "comparison_171_134",
+   "kind": "comparison",
+   "contracts": [
+    10,
+    11
+   ],
+   "question": "Compare the term and expiry, renewal, governing law, assignment, termination without cause and liability cap of these two agreements.",
+   "files": [
+    "10 PEY DIRT, INC..pdf",
+    "11 JingWei HengTong Technology.pdf"
+   ],
+   "status": 200,
+   "seconds": 13.5,
+   "answer": "| Item | 10 PEY DIRT, INC..pdf | 11 JingWei HengTong Technology.pdf |\n|---|---|---|\n| Term and expiry | Contract Period commences May 31, 1999 and concludes May 31, 2000 | Five (5) years from the effective date |\n| Renewal | Not stated | May be extended by both Parties in writing upon expiration; extension term decided by consultation |\n| Governing law | Law of Tennessee | Laws of the PRC |\n| Assignment | Pey Dirt may assign monetary benefits; Company may not transfer or assign rights without Pey Dirt's prior written consent | Party B may not assign, pledge, or sublicense rights and obligations without Party A's prior written consent |\n| Termination without cause | Pey Dirt may terminate the Contract Period by written notice on or before sixty (60) days after receiving notice of Company's merger or consolidation | Party A may terminate at any time with written notice to Party B 30 days before termination |\n| Liability cap | Manning or Pey Dirt liable to Company for no amount in excess of royalties actually received by Pey Dirt, excluding reimbursement of expenses | Not stated |\n\n- The PEY DIRT agreement has a fixed one-year term ending May 31, 2000, while the JingWei agreement runs five years and may be extended by written agreement.\n- Only Party A (JingWei HengTong Technology) may terminate without cause on 30 days' notice; only Pey Dirt may terminate without cause upon a merger or consolidation, on 60 days' written notice.\n- The PEY DIRT agreement caps liability at royalties actually received by Pey Dirt; the JingWei passages searched do not state a liability cap.",
+   "grounding": "partially_supported",
+   "verified": false,
+   "withheld": false,
+   "answer_mode": "llm",
+   "provider": "nvidia:private/nvidia/nemotron-3.5-super-120b-a12b",
+   "corrected": false,
+   "facts": [
+    {
+     "id": "F1",
+     "contract": "10 PEY DIRT, INC..pdf",
+     "item": "term and expiry",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states May 31, 1999 to May 31, 2000 for PEY DIRT and five years for JingWei."
+    },
+    {
+     "id": "F2",
+     "contract": "10 PEY DIRT, INC..pdf",
+     "item": "renewal",
+     "has_clause": false,
+     "verdict": "wrong",
+     "reason": "No renewal clause was found for JingWei, but the answer describes an extension provision."
+    },
+    {
+     "id": "F3",
+     "contract": "10 PEY DIRT, INC..pdf",
+     "item": "governing law",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states Tennessee law for PEY DIRT and PRC law for JingWei."
+    },
+    {
+     "id": "F4",
+     "contract": "10 PEY DIRT, INC..pdf",
+     "item": "assignment",
+     "has_clause": true,
+     "verdict": "partly",
+     "reason": "Answer correctly states Company cannot assign without consent but adds Pey Dirt assignment right not in clause."
+    },
+    {
+     "id": "F5",
+     "contract": "10 PEY DIRT, INC..pdf",
+     "item": "termination without cause",
+     "has_clause": false,
+     "verdict": "wrong",
+     "reason": "No termination-without-cause clause was found for PEY DIRT, but the answer describes one."
+    },
+    {
+     "id": "F6",
+     "contract": "10 PEY DIRT, INC..pdf",
+     "item": "liability cap",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states the cap at royalties actually received, excluding expense reimbursement."
+    },
+    {
+     "id": "F7",
+     "contract": "11 JingWei HengTong Technology.pdf",
+     "item": "term and expiry",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states five-year term for JingWei agreement."
+    },
+    {
+     "id": "F8",
+     "contract": "11 JingWei HengTong Technology.pdf",
+     "item": "renewal",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "Answer correctly states renewal is not stated for PEY DIRT."
+    },
+    {
+     "id": "F9",
+     "contract": "11 JingWei HengTong Technology.pdf",
+     "item": "governing law",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states PRC law governs the JingWei agreement."
+    },
+    {
+     "id": "F10",
+     "contract": "11 JingWei HengTong Technology.pdf",
+     "item": "assignment",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states Party B cannot assign, pledge, or sublicense without Party A's consent."
+    },
+    {
+     "id": "F11",
+     "contract": "11 JingWei HengTong Technology.pdf",
+     "item": "termination without cause",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states Party A may terminate at any time with 30 days' written notice."
+    },
+    {
+     "id": "F12",
+     "contract": "11 JingWei HengTong Technology.pdf",
+     "item": "liability cap",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "Answer correctly states no liability cap is stated for JingWei."
+    }
+   ]
+  }
+ ]
+}

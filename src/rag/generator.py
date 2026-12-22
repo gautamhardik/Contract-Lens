@@ -18,7 +18,7 @@ from typing import Dict, Any, List, Optional, Tuple
 
 from src.evidence.models import EvidenceBundle, EvidenceSpan
 from src.rag.models import GroundedClaim, GroundedAnswer, ClaimVerificationStatus
-from src.rag.prompts import SYSTEM_GROUNDING_PROMPT, format_evidence_for_prompt, build_rag_user_prompt
+from src.rag.prompts import SYSTEM_GROUNDING_PROMPT, SYSTEM_INLINE_PROMPT, format_evidence_for_prompt, build_rag_user_prompt
 
 logger = logging.getLogger("contractlens.llm")
 
@@ -253,8 +253,15 @@ class FailoverLLMProvider(BaseLLMProvider):
         # An ordinary answer takes 5-15 s: when the first provider has not answered by then
         # it is stalled, and the backup is quicker than waiting out the full limit.
         first = dict(kwargs)
-        if "ANSWER FORMAT" not in user_prompt and hasattr(self.primary, "timeout_seconds"):
-            first["max_seconds"] = float(os.environ.get("NVIDIA_QUICK_TIMEOUT_SECONDS") or 22)
+        if hasattr(self.primary, "timeout_seconds"):
+            from src.rag import draft
+            if purpose == "answer" and draft.active():
+                # Streaming: the limit is for the first words, which take 1-3 s.
+                first["max_seconds"] = float(os.environ.get("NVIDIA_FIRST_WORDS_SECONDS") or 12)
+            elif purpose == "judge":  # a short reply, usually 1-8 s
+                first["max_seconds"] = float(os.environ.get("NVIDIA_JUDGE_TIMEOUT_SECONDS") or 14)
+            elif "ANSWER FORMAT" not in user_prompt:
+                first["max_seconds"] = float(os.environ.get("NVIDIA_QUICK_TIMEOUT_SECONDS") or 22)
         try:
             text = self.primary.generate(system_prompt, user_prompt, purpose=purpose, **first)
             self._last.name = self.primary.name
@@ -393,9 +400,90 @@ def drop_empty_table_columns(text: str) -> str:
     return "\n".join(out)
 
 
+def _split_id_lists(text: str) -> str:
+    """"[E1, E2]" and "[E1-E3]" -> "[E1], [E2]" and "[E1], [E2], [E3]"."""
+    def spread(m: "re.Match[str]") -> str:
+        ids: List[str] = []
+        for part in re.split(r"[,;&]|\band\b", m.group(1)):
+            n = [int(x) for x in re.findall(r"\d+", part)]
+            if n:
+                ids += [f"[E{i}]" for i in (range(n[0], n[-1] + 1) if 0 <= n[-1] - n[0] < 20 else n)]
+        return ", ".join(ids)
+
+    return re.sub(r"\[(E\d+(?:\s*(?:,|;|&|and|-|\u2013)\s*E?\d+)+)\]", spread, text)
+
+
+_SENTENCE_END = re.compile(r"(?<=[.!?])[*\"\u201d)]*\s+(?=[A-Z*\"\u201c(\[$\d])")
+_IDS_AFTER_STOP = re.compile(r"([.!?][*\"\u201d]*)\s*(\[E\d+\](?:[\s,;]*\[E\d+\])*)\.?(?=\s+[A-Z*\"\u201c(\[$\d]|\s*$)")
+
+
+_LOCATION_HEAD = re.compile(r"^\W*(?:sections?|clauses?|articles?|pages?|sources?|ref(?:erence)?s?|evidence|citations?)(?:\s*\(.*\))?\W*$", re.I)
+_PLAIN_HEAD = re.compile(r"^\W*(?:details?|values?|descriptions?|summary|answer|provision|terms?|information|what\s+it\s+says)\W*$", re.I)
+
+
+def _row_statements(heads: List[str], cells: List[str]) -> List[str]:
+    """What a table row says, without what is not a statement about the contract: the
+    column with section numbers, a column title like "Detail", and "not stated" cells.
+    When each cell cites its own passages (a comparison), each is checked on its own."""
+    from src.rag.items import is_gap
+    ids = lambda t: re.findall(r"\[E\d+\]", t)  # noqa: E731
+    label, parts = cells[0], []
+    for h, c in list(zip(heads, cells))[1:]:
+        if c and not _ID_ONLY_CELL.match(c) and not _LOCATION_HEAD.match(h) and not is_gap(strip_evidence_ids(c)):
+            parts.append(c if not h or _PLAIN_HEAD.match(h) else f"{h}: {c}")
+    if not parts:
+        return [] if len(cells) > 1 else cells
+    if len(parts) > 1 and all(ids(p) for p in parts):
+        return [f"{strip_evidence_ids(label)}; {p}" for p in parts]
+    return ["; ".join([label, *parts]) + " " + " ".join(ids(" ".join(cells)))]
+
+
+def claims_from_answer(answer: str) -> List[GroundedClaim]:
+    """The statements to check, read from the answer: each sentence, bullet or table row
+    that cites passages. Sentences before a citation on the same line are checked with it.
+    A statement without any citation is left to the meaning check, which rejects answers
+    that say more than the clauses do."""
+    claims: List[GroundedClaim] = []
+
+    def add(text: str) -> None:
+        ids = list(dict.fromkeys(re.findall(r"\[(E\d+)\]", text)))
+        text = re.sub(r"\*\*|__|`", "", strip_evidence_ids(text)).strip()
+        if ids and re.search(r"[^\W_]", text):
+            claims.append(GroundedClaim(claim_id=f"claim_{len(claims) + 1}", text=text, evidence_ids=ids))
+
+    lines = _split_id_lists(answer or "").split("\n")
+    header: Optional[List[str]] = None
+    for i, line in enumerate(lines):
+        if line.strip().startswith("|"):
+            if _TABLE_SEP.match(line):
+                continue
+            if i + 1 < len(lines) and _TABLE_SEP.match(lines[i + 1]):
+                header = _cells(line)
+                continue
+            cells = _cells(line)
+            heads = header if header and len(header) == len(cells) else [""] * len(cells)
+            for row in _row_statements(heads, cells):
+                add(row)
+            continue
+        header = None
+        body = re.sub(r"^\s*(?:>\s*|#{1,6}\s+|[-*\u2022]\s+(?:\[[ xX]\]\s*)?|\d{1,2}[.)]\s+)+", "", line)
+        body = _IDS_AFTER_STOP.sub(lambda m: f" {m.group(2)}{m.group(1)}", body)
+        held = ""
+        for sentence in _SENTENCE_END.split(body):
+            held = f"{held} {sentence}".strip()
+            if re.search(r"\[E\d+\]", sentence):
+                add(held)
+                held = ""
+    return claims
+
+
 def strip_evidence_ids(text: str) -> str:
     """Remove the model's [E#] passage ids (the UI shows citations separately) and
     the empty brackets or connectors they leave behind."""
+    text = _split_id_lists(text)
+    # "[E3] states that ...": the id is the subject of the sentence, so put a word there.
+    text = re.sub(r"(^|[.!?:]\s+|\n)\[E\d+\](?=\s+(?:states?|provides?|says?|specif(?:y|ies)|requires?|sets?|describes?|lists?|shows?|gives?|contains?)\b)",
+                  r"\1The contract", text)
     text = _EVIDENCE_ID.sub("", text)
     text = _BARE_ID_PARENS.sub("", text)
     text = _EMPTY_PARENS.sub("", text)
@@ -433,12 +521,17 @@ class GroundedAnswerGenerator:
         c = self.generate(query, bundle)
         return c.answer_text, c.claims, c.evidence_map, c.latency_ms
 
-    def generate(self, query: str, bundle: EvidenceBundle) -> CandidateAnswer:
+    def generate(self, query: str, bundle: EvidenceBundle, note: str = "") -> CandidateAnswer:
+        """`note`: an instruction for this question only (src/rag/repair.py), added to the prompt."""
         start_time = time.perf_counter()
         formatted_evidence, evidence_map = format_evidence_for_prompt(bundle, query=query)
-        user_prompt = build_rag_user_prompt(query, formatted_evidence)
-
         mode = "llm" if getattr(self.provider, "is_live", True) else "offline"
+        # Write each fact once: the claims to check are read from the cited sentences.
+        from src.rag.formats import needs_listed_claims
+        listed_prompt = build_rag_user_prompt(query, formatted_evidence, note=note)
+        inline = mode == "llm" and not needs_listed_claims(query)
+        system_prompt = SYSTEM_INLINE_PROMPT if inline else SYSTEM_GROUNDING_PROMPT
+        user_prompt = build_rag_user_prompt(query, formatted_evidence, inline_claims=True, note=note) if inline else listed_prompt
         error = None
         # A requested format (table, memo, report ...) is mostly rewriting: ask for it
         # without hidden reasoning, which otherwise used the whole token budget on long
@@ -446,13 +539,18 @@ class GroundedAnswerGenerator:
         from src.rag.formats import format_instruction
         kwargs = {"thinking": False} if (mode == "llm" and format_instruction(query)) else {}
         try:
-            raw_output = self.provider.generate(SYSTEM_GROUNDING_PROMPT, user_prompt, **kwargs)
+            raw_output = self.provider.generate(system_prompt, user_prompt, **kwargs)
             if mode == "llm" and not _has_answer_json(raw_output):
                 # Free text instead of the answer object (usually the model thinking
                 # aloud). Ask once more; if it still is not an answer, do not present it.
-                raw_output = self.provider.generate(SYSTEM_GROUNDING_PROMPT, user_prompt, **kwargs)
+                raw_output = self.provider.generate(system_prompt, user_prompt, **kwargs)
                 if not _has_answer_json(raw_output):
                     raise LLMUnavailableError("model did not return an answer object")
+            if inline and evidence_map and _states_uncited_facts(query, raw_output):
+                # Nothing to check it by: ask for the answer with its claims listed.
+                again = self.provider.generate(SYSTEM_GROUNDING_PROMPT, listed_prompt, **kwargs)
+                if _has_answer_json(again):
+                    raw_output = again
             if mode == "llm":
                 from src.rag.formats import missing_structure
                 draft, draft_claims = parse_answer_payload(raw_output)
@@ -460,7 +558,7 @@ class GroundedAnswerGenerator:
                 if gap:
                     # e.g. "The following points ..." with the table left out. Ask once more.
                     again = self.provider.generate(
-                        SYSTEM_GROUNDING_PROMPT, f"{user_prompt}\n\nYour previous draft left out {gap}. "
+                        system_prompt, f"{user_prompt}\n\nYour previous draft left out {gap}. "
                         "Return the full JSON again with it inside \"answer\".", **kwargs)
                     if _has_answer_json(again) and not missing_structure(query, parse_answer_payload(again)[0]):
                         raw_output = again
@@ -472,12 +570,19 @@ class GroundedAnswerGenerator:
         except Exception as e:  # live LLM unavailable: answer extractively and say so
             error = f"{type(e).__name__}: {e}"[:300]
             mode = "fallback"
-            raw_output = self.fallback.generate(SYSTEM_GROUNDING_PROMPT, user_prompt)
+            raw_output = self.fallback.generate(SYSTEM_GROUNDING_PROMPT, listed_prompt)
 
         answer_text, claims = parse_answer_payload(raw_output)
         latency_ms = (time.perf_counter() - start_time) * 1000.0
         return CandidateAnswer(answer_text, claims, evidence_map, latency_ms, mode,
                                getattr(self.provider, "name", type(self.provider).__name__), error)
+
+
+def _states_uncited_facts(query: str, raw_output: str) -> bool:
+    from src.rag.verifier import REFUSAL_PHRASES
+    answer, claims = parse_answer_payload(raw_output)
+    return bool(answer) and not claims and definitional_term(query) is None \
+        and not any(p in answer.lower() for p in REFUSAL_PHRASES)
 
 
 def _has_answer_json(raw_output: str) -> bool:
@@ -526,11 +631,7 @@ def parse_answer_payload(raw_output: str) -> Tuple[str, List[GroundedClaim]]:
 
     # Claims cited inline only ("... [E2]") when the claims array is missing
     if not claims and answer_text:
-        for s_idx, sent in enumerate(re.split(r"(?<=[.!?])\s+", answer_text), start=1):
-            inline = re.findall(r"\[(E\d+)\]", sent)
-            if inline:
-                claims.append(GroundedClaim(claim_id=f"claim_{s_idx}", text=strip_evidence_ids(sent),
-                                            evidence_ids=sorted({e.upper() for e in inline})))
+        claims = claims_from_answer(answer_text)
 
     from src.rag.formats import repair_csv, unroll_steps
     answer_text = unroll_steps(repair_csv(drop_empty_table_columns(strip_evidence_ids(answer_text or ""))))

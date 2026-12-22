@@ -1092,7 +1092,7 @@ def _record_query(req: "QueryRequest", response: AgentResponse, latency_ms: floa
 
 
 def _process_within_budget(cancel_event: Optional[threading.Event] = None, lease: Optional[int] = None,
-                           started: Optional[threading.Event] = None, **kwargs) -> AgentResponse:
+                           started: Optional[threading.Event] = None, on_draft=None, **kwargs) -> AgentResponse:
     """Run the agent with a total time budget for all its model calls.
 
     Every NVIDIA call made while answering shortens its timeout to the time left and
@@ -1101,12 +1101,12 @@ def _process_within_budget(cancel_event: Optional[threading.Event] = None, lease
     Once `cancel_event` is set (the visitor stopped or left), no further model call
     is sent and the run ends quickly.
     """
-    from src.rag import resilience
+    from src.rag import draft, resilience
     if started is not None:
         started.set()
     try:
         with resilience.deadline(env_float("CONTRACTLENS_QUERY_BUDGET_SECONDS", 110.0)), \
-                resilience.cancellable(cancel_event):
+                resilience.cancellable(cancel_event), draft.listening(on_draft):
             return state.agent.process_query(**kwargs)
     finally:
         _release_query_slot(lease)
@@ -1146,7 +1146,8 @@ def _release_query_slot(lease: Optional[int]) -> None:
 
 
 async def _run_query(req: "QueryRequest", step_callback=None,
-                     cancel_event: Optional[threading.Event] = None, lease: Optional[int] = None) -> AgentResponse:
+                     cancel_event: Optional[threading.Event] = None, lease: Optional[int] = None,
+                     on_draft=None) -> AgentResponse:
     """Run one question. The caller must have taken a slot (_take_query_slot); the
     worker thread gives it back when it finishes, even if the caller went away."""
     # The catalog of the last finished index build. Waiting for state.lock here made every
@@ -1165,6 +1166,7 @@ async def _run_query(req: "QueryRequest", step_callback=None,
             cancel_event=cancel_event,
             lease=lease,
             started=started,
+            on_draft=on_draft,
             query=req.query,
             catalog=catalog,
             document_id=req.document_id,
@@ -1196,6 +1198,11 @@ def _base_question(prev: str) -> str:
     return prev
 
 
+# "Summary of both docs", "overview of the contract": the request names what it is about.
+_NAMES_CONTRACTS = re.compile(r"\b(?:both|all|each|every|the|my|these|those|two)\s+(?:of\s+)?(?:the\s+|my\s+|these\s+)?(?:two\s+|loaded\s+|selected\s+)?"
+                              r"(?:contracts?|agreements?|doc(?:ument)?s?|files?|pdfs?)\b", re.I)
+
+
 def _resolve_followup(req: "QueryRequest") -> None:
     """Turn a follow-up into a complete question, without a model call:
 
@@ -1209,6 +1216,10 @@ def _resolve_followup(req: "QueryRequest") -> None:
     from src.rag.formats import format_instruction
     words = len(q.split())
     is_format = format_instruction(q) is not None
+    named = _NAMES_CONTRACTS.search(q)
+    if named and is_format and not _FOLLOWUP_ONLY.search(q) \
+            and not _FOLLOWUP_REF.search(q[:named.start()] + q[named.end():]):
+        return  # a complete request of its own, not the last question in another format
     if _FOLLOWUP_ONLY.search(q) or (is_format and (_FOLLOWUP_REF.search(q) or words <= 6)):
         req.query = f"{prev[:1200]} ({q})"[:2000]
         return
@@ -1321,10 +1332,13 @@ def _sse(event: str, data: Any) -> str:
 
 @app.post("/api/query/stream")
 async def stream_agent_query(req: QueryRequest, principal: Principal = Depends(require_role("viewer"))):
-    """Server-Sent Events: tool steps as they happen, then the final checked answer.
+    """Server-Sent Events: tool steps as they happen, the answer while it is written, then
+    the final checked answer.
 
-    The answer itself is sent once, after it has been checked (an unchecked draft is
-    never shown), as one `token` event followed by `complete`."""
+    `draft` events carry the text before it has been checked: {"text": all so far} or
+    {"append": new part}. Clients label it as a draft and replace it with the answer in
+    `token` / `complete`, which may differ or be withheld. CONTRACTLENS_STREAM_DRAFTS=off
+    sends the checked answer only."""
     from fastapi.responses import StreamingResponse
 
     _validate_query(req)
@@ -1355,10 +1369,16 @@ async def stream_agent_query(req: QueryRequest, principal: Principal = Depends(r
     def capture_step(tool_name: str, action_label: str) -> None:
         loop.call_soon_threadsafe(queue.put_nowait, ("trace", {"tool_name": tool_name, "label": action_label}))
 
+    def capture_draft(event: Dict[str, Any]) -> None:
+        loop.call_soon_threadsafe(queue.put_nowait, ("draft", event))
+
+    drafts_on = env("CONTRACTLENS_STREAM_DRAFTS", "on").lower() not in ("off", "false", "0", "no")
+
     async def runner() -> None:
         t0 = time.perf_counter()
         try:
-            resp = await _run_query(req, step_callback=capture_step, cancel_event=cancel_event, lease=lease)
+            resp = await _run_query(req, step_callback=capture_step, cancel_event=cancel_event, lease=lease,
+                                    on_draft=capture_draft if drafts_on else None)
             latency_ms = (time.perf_counter() - t0) * 1000.0
             resp.metadata["latency_ms"] = round(latency_ms, 1)
             resp.metadata["resolved_query"] = req.query
@@ -1377,6 +1397,11 @@ async def stream_agent_query(req: QueryRequest, principal: Principal = Depends(r
                 kind, payload = await queue.get()
                 if kind == "trace":
                     yield _sse("trace", payload)
+                elif kind == "draft":
+                    if payload.get("done"):
+                        yield _sse("status", {"step": "verifying", "message": "Checking the answer against the clauses"})
+                    else:
+                        yield _sse("draft", payload)
                 elif kind == "complete":
                     md = payload.metadata or {}
                     yield _sse("status", _status_event(md))

@@ -47,9 +47,13 @@ const REFORMATS = [
  * the cited clauses. Quoted-only and table answers say what they are instead.
  */
 function trustLabel(msg) {
+  if (msg.pending && msg.draft) {
+    return { tone: 'muted', icon: Clock, label: msg.draft === 'checking' ? 'Checking against the clauses…' : 'Draft · not checked yet',
+      title: 'This text is still being checked against the contract. It may change or be withdrawn.' };
+  }
   if (!msg.grounding_status) return null;
   const s = String(msg.grounding_status).toLowerCase();
-  if (s === 'stopped') return { tone: 'muted', icon: CircleSlash, label: 'Stopped' };
+  if (s === 'stopped') return { tone: 'muted', icon: CircleSlash, label: msg.draft ? 'Stopped · not checked' : 'Stopped' };
   if (s === 'error') return { tone: 'danger', icon: AlertTriangle, label: 'Error' };
   // Without a working language model the answer is a set of verbatim quotes: accurate
   // quotes, but nothing checked that they answer the question.
@@ -195,9 +199,13 @@ export default function ChatView({
 }) {
   const scrollRef = useRef(null);
   const stickRef = useRef(true);
+  const topRef = useRef(0);
   const empty = chatHistory.length === 0;
 
-  // Follow new text only while the reader is already at the bottom.
+  // Sending a question always goes to it, wherever the reader was.
+  useEffect(() => { if (queryLoading) stickRef.current = true; }, [queryLoading]);
+
+  // Follow new text until the reader scrolls up.
   useEffect(() => {
     const el = scrollRef.current;
     if (el && stickRef.current) el.scrollTo({ top: el.scrollHeight, behavior: queryLoading ? 'auto' : scrollBehavior() });
@@ -273,7 +281,11 @@ export default function ChatView({
               ref={scrollRef}
               onScroll={(e) => {
                 const el = e.currentTarget;
-                stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+                // A smooth scroll still on its way down is far from the end too, so only
+                // moving up counts as leaving.
+                if (el.scrollHeight - el.scrollTop - el.clientHeight < 120) stickRef.current = true;
+                else if (el.scrollTop < topRef.current - 2) stickRef.current = false;
+                topRef.current = el.scrollTop;
               }}
             >
               <div className="thread">

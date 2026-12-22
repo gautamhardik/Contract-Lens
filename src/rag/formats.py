@@ -231,6 +231,12 @@ def table_from_claims(claims, evidence_map) -> str:
     return "| What the contract says | Page |\n|---|---|\n" + "\n".join(rows)
 
 
+def needs_listed_claims(query: str) -> bool:
+    """Formats whose text cannot carry evidence ids next to each fact: data blocks, and
+    answers in another language (the checks compare wording with the contract's own)."""
+    return bool(_LANGUAGE.search(query or "")) or any(f.name == "csv" for f in detect_formats(query))
+
+
 def wants_contract_facts(query: str) -> bool:
     return any(f.name in DOCUMENT_FORMATS for f in detect_formats(query))
 

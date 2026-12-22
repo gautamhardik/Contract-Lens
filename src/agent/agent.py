@@ -100,6 +100,26 @@ def add_fact_lookup(query, plan_calls, route_params):
     return [ToolCall(tool_name="get_contract_details", arguments={"document_id": doc_id}, call_id="call_fact_lookup")] + list(plan_calls)
 
 
+_GROUP_OF_CONTRACTS = re.compile(
+    r"\b(?P<which>both|all|these|those|the|my)\s+(?:of\s+)?(?:(?:the|my|these|two|three|loaded|selected)\s+)*"
+    r"(?:contracts|agreements|doc(?:ument)?s|files|pdfs)\b|\b(?:each|every)\s+(?:contract|agreement|doc(?:ument)?|file|pdf)\b", re.I)
+
+
+def contracts_meant_together(query, document_ids, catalog):
+    """"Summary of both docs", "liability in all contracts": the two or three contracts
+    selected (or loaded, when none is selected) that must each be read. One search over
+    all of them returned passages of only one. [] when that is not what is asked."""
+    from src.catalog.doc_resolver import named_documents
+    m = _GROUP_OF_CONTRACTS.search(query or "")
+    if not m or catalog is None:
+        return []
+    ids = list(document_ids or getattr(catalog, "documents", None) or [])
+    both = (m.group("which") or "").lower() == "both"
+    if not 2 <= len(ids) <= (2 if both else 3) or named_documents(query, catalog):
+        return []
+    return ids
+
+
 def plan_comparison(query, document_ids, catalog):
     """Two or three contracts (selected, or named in the question): read the matching
     clauses of each, so the answer compares what they say. More, or none named: a table
@@ -251,8 +271,11 @@ class ContractAgent:
         plan_calls = self.planner.plan(query, route, route_params)
         plan_calls = add_fact_lookup(query, plan_calls, route_params)
         comparing = False
-        if route == AgentRouteCategory.COMPARISON_QUERY:
-            selected = document_ids or ([document_id] if document_id else None)
+        selected = document_ids or ([document_id] if document_id else None)
+        together = (contracts_meant_together(query, selected, catalog)
+                    if route in (AgentRouteCategory.DIRECT_RETRIEVAL, AgentRouteCategory.COMPARISON_QUERY) else [])
+        if route == AgentRouteCategory.COMPARISON_QUERY or together:
+            selected = together or selected
             plan_calls = plan_comparison(query, selected, catalog)
             comparing = True
             if len(plan_calls) == 1 and plan_calls[0].tool_name == "search_contract_evidence":

@@ -1,0 +1,1908 @@
+{
+ "date": "2026-12-23",
+ "grader": "qwen/qwen4-35b-a3b",
+ "table": {
+  "answers": 12,
+  "facts": 96,
+  "correct": 79,
+  "partly": 8,
+  "wrong": 3,
+  "missing": 0,
+  "unlabelled": 6,
+  "ungraded": 0,
+  "answers_without_false_statement": 9,
+  "answers_checked_for_false": 12,
+  "false_statements_flagged": 3,
+  "verified": 6,
+  "withheld": 0,
+  "median_seconds": 16.5,
+  "max_seconds": 33.4
+ },
+ "comparison": {
+  "answers": 6,
+  "facts": 72,
+  "correct": 60,
+  "partly": 7,
+  "wrong": 3,
+  "missing": 0,
+  "unlabelled": 2,
+  "ungraded": 0,
+  "answers_without_false_statement": 5,
+  "answers_checked_for_false": 6,
+  "false_statements_flagged": 1,
+  "verified": 1,
+  "withheld": 0,
+  "median_seconds": 27.0,
+  "max_seconds": 56.8
+ },
+ "all": {
+  "answers": 18,
+  "facts": 168,
+  "correct": 139,
+  "partly": 15,
+  "wrong": 6,
+  "missing": 0,
+  "unlabelled": 8,
+  "ungraded": 0,
+  "answers_without_false_statement": 14,
+  "answers_checked_for_false": 18,
+  "false_statements_flagged": 4,
+  "verified": 7,
+  "withheld": 0,
+  "median_seconds": 19.2,
+  "max_seconds": 56.8
+ },
+ "by_item": {
+  "parties": {
+   "correct": 11,
+   "partly": 1
+  },
+  "agreement date": {
+   "correct": 10,
+   "wrong": 2
+  },
+  "term and expiry": {
+   "partly": 2,
+   "correct": 22
+  },
+  "renewal": {
+   "unlabelled": 4,
+   "correct": 19,
+   "wrong": 1
+  },
+  "governing law": {
+   "correct": 20,
+   "partly": 3,
+   "wrong": 1
+  },
+  "assignment": {
+   "correct": 14,
+   "partly": 8,
+   "unlabelled": 1,
+   "wrong": 1
+  },
+  "termination without cause": {
+   "correct": 20,
+   "unlabelled": 3,
+   "wrong": 1
+  },
+  "liability cap": {
+   "correct": 23,
+   "partly": 1
+  }
+ },
+ "items": [
+  {
+   "qid": "table_306",
+   "kind": "table",
+   "contracts": [
+    0
+   ],
+   "question": "Make a table of the parties, agreement date, term and expiry, renewal, governing law, assignment, termination without cause and liability cap of this agreement.",
+   "files": [
+    "00 Flotek Chemistry, LLC.pdf"
+   ],
+   "status": 200,
+   "seconds": 6.5,
+   "answer": "The table below summarizes the requested terms of the Supply Agreement between Florida Chemical Company, LLC and Flotek Chemistry, LLC.\n\n| Item | Detail | Section |\n|---|---|---|\n| Parties | Florida Chemical Company, LLC (FCC) and Flotek Chemistry, LLC (Flotek) | 1 |\n| Agreement date | February 28, 2019 | Preamble |\n| Term and expiry | Begins on the date hereof and expires December 31, 2023 | 3 |\n| Renewal | Flotek may elect, by written notice to FCC on or before September 30, 2023, to extend the Term to December 31, 2024 | 3 |\n| Governing law | Laws of the state of Delaware | 27 |\n| Assignment | FCC may not assign or delegate its rights or obligations | 23 |\n| Termination without cause | Not stated in the available contract sections | 18 |\n| Liability cap | Not stated in the available contract sections | 14-15 |",
+   "grounding": "supported",
+   "verified": true,
+   "withheld": false,
+   "answer_mode": "llm",
+   "provider": "nvidia:private/nvidia/nemotron-3.5-super-120b-a12b",
+   "corrected": false,
+   "facts": [
+    {
+     "id": "F1",
+     "contract": "00 Flotek Chemistry, LLC.pdf",
+     "item": "parties",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly identifies both parties: Florida Chemical Company, LLC (FCC) and Flotek Chemistry, LLC."
+    },
+    {
+     "id": "F2",
+     "contract": "00 Flotek Chemistry, LLC.pdf",
+     "item": "agreement date",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer states agreement date as February 28, 2019, matching the clause text."
+    },
+    {
+     "id": "F3",
+     "contract": "00 Flotek Chemistry, LLC.pdf",
+     "item": "term and expiry",
+     "has_clause": true,
+     "verdict": "partly",
+     "reason": "Answer gives start and expiry (Dec 31, 2023) but omits the early termination provision under Section 19."
+    },
+    {
+     "id": "F4",
+     "contract": "00 Flotek Chemistry, LLC.pdf",
+     "item": "renewal",
+     "has_clause": false,
+     "verdict": "unlabelled",
+     "reason": "No renewal clause was found, but the answer describes a renewal/extension provision."
+    },
+    {
+     "id": "F5",
+     "contract": "00 Flotek Chemistry, LLC.pdf",
+     "item": "governing law",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states governing law as Delaware, matching the clause text."
+    },
+    {
+     "id": "F6",
+     "contract": "00 Flotek Chemistry, LLC.pdf",
+     "item": "assignment",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states FCC may not assign or delegate rights or obligations."
+    },
+    {
+     "id": "F7",
+     "contract": "00 Flotek Chemistry, LLC.pdf",
+     "item": "termination without cause",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No termination-without-cause clause was found; answer correctly says not stated."
+    },
+    {
+     "id": "F8",
+     "contract": "00 Flotek Chemistry, LLC.pdf",
+     "item": "liability cap",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No liability cap clause was found; answer correctly says not stated."
+    }
+   ],
+   "false": [
+    {
+     "statement": "Parties — Section 1",
+     "contract_says": "Parties are defined in the preamble, not Section 1 (Definitions)",
+     "why": "Section 1 contains definitions; parties are identified in the preamble."
+    }
+   ],
+   "statements": 10
+  },
+  {
+   "qid": "table_257",
+   "kind": "table",
+   "contracts": [
+    1
+   ],
+   "question": "Make a table of the parties, agreement date, term and expiry, renewal, governing law, assignment, termination without cause and liability cap of this agreement.",
+   "files": [
+    "01 CORAL GOLD RESOURCES LTD..pdf"
+   ],
+   "status": 200,
+   "seconds": 20.4,
+   "answer": "The table below summarizes the key terms of the Consulting Agreement between Coral Gold Resources Ltd. and Intermark Capital Corp.\n\n| Item | Detail | Section |\n|---|---|---|\n| Parties | Coral Gold Resources Ltd. (the \"Company\") and Intermark Capital Corp. (the \"Consultant\") | Preamble |\n| Agreement date | February 1, 2020 (the \"Effective Date\") | Preamble |\n| Term and expiry | Five (5) years commencing on the Effective Date and ending on January 31, 2025 | Section 4.2 |\n| Renewal | No renewal provision appears in the sections of this contract that were searched | Section 4 |\n| Governing law | Laws of the Province of British Columbia and the federal laws of Canada applicable therein | Section 18.1 |\n| Assignment | Neither party may assign this Agreement or any rights under it without the written consent of all parties | Section 15.1 |\n| Termination without cause | The Consultant may terminate on not less than 3 months' prior notice; the Company may terminate on 3 months' prior notice along with a termination payment equal to the annual Consulting Fee | Section 5.1(a)-(b) |\n| Liability cap | Neither party shall be liable for any consequential loss, including loss of profit, revenue or capital | Section 10.3 |",
+   "grounding": "supported",
+   "verified": true,
+   "withheld": false,
+   "answer_mode": "llm",
+   "provider": "nvidia:private/nvidia/nemotron-3.5-super-120b-a12b",
+   "corrected": false,
+   "facts": [
+    {
+     "id": "F1",
+     "contract": "01 CORAL GOLD RESOURCES LTD..pdf",
+     "item": "parties",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly identifies Coral Gold Resources Ltd. as Company and Intermark Capital Corp. as Consultant."
+    },
+    {
+     "id": "F2",
+     "contract": "01 CORAL GOLD RESOURCES LTD..pdf",
+     "item": "agreement date",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer states February 1, 2020 as the Effective Date, matching the clause."
+    },
+    {
+     "id": "F3",
+     "contract": "01 CORAL GOLD RESOURCES LTD..pdf",
+     "item": "term and expiry",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states five years from Effective Date ending January 31, 2025."
+    },
+    {
+     "id": "F4",
+     "contract": "01 CORAL GOLD RESOURCES LTD..pdf",
+     "item": "renewal",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No clause found; answer says no renewal provision found, consistent with lawyers' finding."
+    },
+    {
+     "id": "F5",
+     "contract": "01 CORAL GOLD RESOURCES LTD..pdf",
+     "item": "governing law",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states British Columbia provincial law and applicable federal laws of Canada."
+    },
+    {
+     "id": "F6",
+     "contract": "01 CORAL GOLD RESOURCES LTD..pdf",
+     "item": "assignment",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states no assignment without written consent of all parties."
+    },
+    {
+     "id": "F7",
+     "contract": "01 CORAL GOLD RESOURCES LTD..pdf",
+     "item": "termination without cause",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states 3 months' notice for Consultant and 3 months plus annual fee for Company."
+    },
+    {
+     "id": "F8",
+     "contract": "01 CORAL GOLD RESOURCES LTD..pdf",
+     "item": "liability cap",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states exclusion of consequential loss including loss of profit, revenue, or capital."
+    }
+   ],
+   "false": [],
+   "statements": 16
+  },
+  {
+   "qid": "table_3",
+   "kind": "table",
+   "contracts": [
+    2
+   ],
+   "question": "Make a table of the parties, agreement date, term and expiry, renewal, governing law, assignment, termination without cause and liability cap of this agreement.",
+   "files": [
+    "02 ADAMS GOLF.pdf"
+   ],
+   "status": 200,
+   "seconds": 20.2,
+   "answer": "The table below summarizes the requested items from the Endorsement Agreement between Tom Watson and Adams Golf, Ltd.\n\n| Item | Detail | Section |\n|---|---|---|\n| Parties | Tom Watson (\"CONSULTANT\") and Adams Golf, Ltd. (\"ADAMS GOLF\") | Preamble |\n| Agreement date | January 13, 2005 | Preamble |\n| Term and expiry | [* ****] years and [*****] months commencing September 1, 2004 and terminating the [*****] day of [*****] | Section 1 |\n| Renewal | Not stated in the searched sections | — |\n| Governing law | Laws of the State of Kansas | Section 25 |\n| Assignment | Neither party may assign, alienate or otherwise transfer any rights or obligations | Section 31 |\n| Termination without cause | Not stated; termination provisions cover failure to play (30 days' notice by ADAMS GOLF) and termination for cause (15 days' notice by either party) | Sections 22–23 |\n| Liability cap | Not stated in the searched sections | Section 14 |",
+   "grounding": "supported",
+   "verified": true,
+   "withheld": false,
+   "answer_mode": "llm",
+   "provider": "nvidia:private/nvidia/nemotron-3.5-super-120b-a12b",
+   "corrected": false,
+   "facts": [
+    {
+     "id": "F1",
+     "contract": "02 ADAMS GOLF.pdf",
+     "item": "parties",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly identifies Tom Watson (CONSULTANT) and Adams Golf, Ltd. (ADAMS GOLF) as parties."
+    },
+    {
+     "id": "F2",
+     "contract": "02 ADAMS GOLF.pdf",
+     "item": "agreement date",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer states January 13, 2005 as the agreement date, matching the clause text."
+    },
+    {
+     "id": "F3",
+     "contract": "02 ADAMS GOLF.pdf",
+     "item": "term and expiry",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states the term with redacted years/months, start date September 1, 2004, and redacted end date."
+    },
+    {
+     "id": "F4",
+     "contract": "02 ADAMS GOLF.pdf",
+     "item": "renewal",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No renewal clause was found; answer says 'Not stated in the searched sections.'"
+    },
+    {
+     "id": "F5",
+     "contract": "02 ADAMS GOLF.pdf",
+     "item": "governing law",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states Kansas as the governing law."
+    },
+    {
+     "id": "F6",
+     "contract": "02 ADAMS GOLF.pdf",
+     "item": "assignment",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states neither party may assign, alienate, or transfer rights or obligations."
+    },
+    {
+     "id": "F7",
+     "contract": "02 ADAMS GOLF.pdf",
+     "item": "termination without cause",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No termination-without-cause clause was found; answer says 'Not stated.'"
+    },
+    {
+     "id": "F8",
+     "contract": "02 ADAMS GOLF.pdf",
+     "item": "liability cap",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No liability cap clause was found; answer says 'Not stated in the searched sections.'"
+    }
+   ],
+   "false": [
+    {
+     "statement": "Liability cap – Not stated in the searched sections (Section 14)",
+     "contract_says": "Section 14 is an indemnity clause (\"CONSULTANT agrees to protect, indemnify and hold ADAMS GOLF harmless…\"), not a liability cap provision.",
+     "why": "Section 14 is an indemnity clause, not a liability cap; citing it for that item is misleading."
+    }
+   ],
+   "statements": 16
+  },
+  {
+   "qid": "table_258",
+   "kind": "table",
+   "contracts": [
+    3
+   ],
+   "question": "Make a table of the parties, agreement date, term and expiry, renewal, governing law, assignment, termination without cause and liability cap of this agreement.",
+   "files": [
+    "03 Porex Corporation.pdf"
+   ],
+   "status": 200,
+   "seconds": 12.4,
+   "answer": "The available contract evidence does not establish most of the requested terms.\n\n| Item | Detail | Section |\n|---|---|---|\n| Parties | Cerus Corporation and Porex Corporation | — |\n| Agreement date | Supply and Manufacturing Agreement dated April 1, 2017 | — |\n| Term and expiry | Not stated in the searched sections | — |\n| Renewal | Not stated in the searched sections | — |\n| Governing law | Not stated in the searched sections | — |\n| Assignment | Not stated in the searched sections | — |\n| Termination without cause | Not stated in the searched sections | — |\n| Liability cap | Not stated in the searched sections | — |",
+   "grounding": "insufficient_evidence",
+   "verified": false,
+   "withheld": false,
+   "answer_mode": "llm",
+   "provider": "nvidia:private/nvidia/nemotron-3.5-super-120b-a12b",
+   "corrected": false,
+   "facts": [
+    {
+     "id": "F1",
+     "contract": "03 Porex Corporation.pdf",
+     "item": "parties",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly identifies Cerus Corporation and Porex Corporation as the parties."
+    },
+    {
+     "id": "F2",
+     "contract": "03 Porex Corporation.pdf",
+     "item": "agreement date",
+     "has_clause": true,
+     "verdict": "wrong",
+     "reason": "Answer says April 1, 2017; clause text shows April 1, 2018 (or June 22, 2018). Year is wrong."
+    },
+    {
+     "id": "F3",
+     "contract": "03 Porex Corporation.pdf",
+     "item": "term and expiry",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No clause found; answer correctly states 'Not stated'."
+    },
+    {
+     "id": "F4",
+     "contract": "03 Porex Corporation.pdf",
+     "item": "renewal",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No clause found; answer correctly states 'Not stated'."
+    },
+    {
+     "id": "F5",
+     "contract": "03 Porex Corporation.pdf",
+     "item": "governing law",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No clause found; answer correctly states 'Not stated'."
+    },
+    {
+     "id": "F6",
+     "contract": "03 Porex Corporation.pdf",
+     "item": "assignment",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No clause found; answer correctly states 'Not stated'."
+    },
+    {
+     "id": "F7",
+     "contract": "03 Porex Corporation.pdf",
+     "item": "termination without cause",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No clause found; answer correctly states 'Not stated'."
+    },
+    {
+     "id": "F8",
+     "contract": "03 Porex Corporation.pdf",
+     "item": "liability cap",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No clause found; answer correctly states 'Not stated'."
+    }
+   ],
+   "false": [],
+   "statements": 8
+  },
+  {
+   "qid": "table_305",
+   "kind": "table",
+   "contracts": [
+    4
+   ],
+   "question": "Make a table of the parties, agreement date, term and expiry, renewal, governing law, assignment, termination without cause and liability cap of this agreement.",
+   "files": [
+    "04 UTEK Corporation.pdf"
+   ],
+   "status": 200,
+   "seconds": 22.8,
+   "answer": "The table below summarizes the requested items for the Strategic Alliance Agreement between UTEK Corporation and Manakoa Services Corporation.\n\n| Item | Detail | Section |\n|---|---|---|\n| Parties | UTEK Corporation (\"UTEK\"), a Delaware Corporation, and Manakoa Services Corporation (\"MKOS\"), a Nevada Corporation | Preamble |\n| Agreement date | June 14, 2006 | Preamble |\n| Term and expiry | 12 months from the agreement date, unless terminated sooner | V. Term and Termination |\n| Renewal | Renewable upon mutual, written agreement of the parties | V. Term and Termination |\n| Governing law | Not stated in the searched sections | — |\n| Assignment | UTEK's rights and obligations may not be assigned or delegated without MKOS's prior written consent; any purported assignment is null and void; UTEK may assign the Agreement or any portion of its Compensation to its subsidiaries in its sole discretion | VIII.F. Assignments |\n| Termination without cause | Either party may terminate at any time with 30 days' written notice | V. Term and Termination |\n| Liability cap | No liability cap provision appears in the sections of this contract that were searched | — |",
+   "grounding": "supported",
+   "verified": true,
+   "withheld": false,
+   "answer_mode": "llm",
+   "provider": "nvidia:private/nvidia/nemotron-3.5-super-120b-a12b",
+   "corrected": false,
+   "facts": [
+    {
+     "id": "F1",
+     "contract": "04 UTEK Corporation.pdf",
+     "item": "parties",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly identifies UTEK Corporation and Manakoa Services Corporation (MKOS) as parties."
+    },
+    {
+     "id": "F2",
+     "contract": "04 UTEK Corporation.pdf",
+     "item": "agreement date",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer states June 14, 2006, matching the clause text."
+    },
+    {
+     "id": "F3",
+     "contract": "04 UTEK Corporation.pdf",
+     "item": "term and expiry",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer states 12 months unless terminated sooner, matching the clause."
+    },
+    {
+     "id": "F4",
+     "contract": "04 UTEK Corporation.pdf",
+     "item": "renewal",
+     "has_clause": false,
+     "verdict": "unlabelled",
+     "reason": "No renewal clause was found, but the answer describes one (renewable upon mutual written agreement)."
+    },
+    {
+     "id": "F5",
+     "contract": "04 UTEK Corporation.pdf",
+     "item": "governing law",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No governing law clause was found and the answer says 'not stated'."
+    },
+    {
+     "id": "F6",
+     "contract": "04 UTEK Corporation.pdf",
+     "item": "assignment",
+     "has_clause": true,
+     "verdict": "partly",
+     "reason": "Main restriction on UTEK assignment is correct, but omits successors/assignees binding provision and adds unverified subsidiary detail."
+    },
+    {
+     "id": "F7",
+     "contract": "04 UTEK Corporation.pdf",
+     "item": "termination without cause",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer states either party may terminate with 30 days' written notice, matching the clause."
+    },
+    {
+     "id": "F8",
+     "contract": "04 UTEK Corporation.pdf",
+     "item": "liability cap",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No liability cap clause was found and the answer says none appears."
+    }
+   ],
+   "false": [],
+   "statements": 16
+  },
+  {
+   "qid": "table_139",
+   "kind": "table",
+   "contracts": [
+    5
+   ],
+   "question": "Make a table of the parties, agreement date, term and expiry, renewal, governing law, assignment, termination without cause and liability cap of this agreement.",
+   "files": [
+    "05 AFFILIATE.pdf"
+   ],
+   "status": 200,
+   "seconds": 33.4,
+   "answer": "The table below summarizes the key terms of the Affiliate Office Agreement between Network 1 Financial, Inc. and Payment Data Systems, Inc.\n\n| Item | Detail | Section |\n|---|---|---|\n| Parties | Network 1 Financial, Inc. (\"NETWORK 1\"), a Virginia Corporation, and Payment Data Systems, Inc., the Affiliate Office (\"AFFILIATE\"), a Nevada Corporation | Preamble |\n| Agreement date | Not stated in the passages searched | Preamble |\n| Term and expiry | One hundred eighty days (180) from the date set forth below unless Network 1 or Visa or MasterCard or Harris Bank doesn't approve Affiliate's ISO application, in which case the Term will be 3 years | Section 5.01 |\n| Renewal | Automatically renews for successive one-year terms unless terminated by either party by providing 30 days written notice that the Agreement will not be renewed, or Affiliate enters into a Processing agreement with Network 1 and an ISO Sponsorship agreement with Harris Bank, in which case the Agreement automatically terminates concurrent with execution of such agreements | Section 5.01 |\n| Governing law | Disputes or claims by Payment Data Systems are resolved by arbitration in McLean, Virginia; disputes or claims by NETWORK 1 are resolved by arbitration in San Antonio, Texas, both pursuant to AAA rules | Section 8.05 |\n| Assignment | NETWORK 1 may assign or delegate, in whole or in part, without prior written consent; Affiliate may not assign or delegate without prior written consent from NETWORK 1, which shall not be unreasonably withheld | Section 8.04 |\n| Termination without cause | Either party may terminate by giving 30 days written notice that the Agreement will not be renewed | Section 5.01 |\n| Liability cap | Not stated in the passages searched | Section 3.01 |",
+   "grounding": "partially_supported",
+   "verified": false,
+   "withheld": false,
+   "answer_mode": "llm",
+   "provider": "nvidia:private/nvidia/nemotron-3.5-super-120b-a12b",
+   "corrected": true,
+   "facts": [
+    {
+     "id": "F1",
+     "contract": "05 AFFILIATE.pdf",
+     "item": "parties",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Correctly identifies Network 1 Financial, Inc. and Payment Data Systems, Inc. as the parties."
+    },
+    {
+     "id": "F2",
+     "contract": "05 AFFILIATE.pdf",
+     "item": "agreement date",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer says date not stated; clause text is a blank fill-in form with no actual date."
+    },
+    {
+     "id": "F3",
+     "contract": "05 AFFILIATE.pdf",
+     "item": "term and expiry",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Matches clause text exactly: 180 days, or 3 years if ISO application not approved."
+    },
+    {
+     "id": "F4",
+     "contract": "05 AFFILIATE.pdf",
+     "item": "renewal",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Correctly describes auto-renewal, 30-day notice, and termination upon Processing/ISO agreements."
+    },
+    {
+     "id": "F5",
+     "contract": "05 AFFILIATE.pdf",
+     "item": "governing law",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Correctly states both arbitration venues (McLean, VA for PDS; San Antonio, TX for Network 1) under AAA rules."
+    },
+    {
+     "id": "F6",
+     "contract": "05 AFFILIATE.pdf",
+     "item": "assignment",
+     "has_clause": true,
+     "verdict": "partly",
+     "reason": "Affiliate restriction is correct but answer adds Network 1 free assignment and 'not unreasonably withheld' not in clause."
+    },
+    {
+     "id": "F7",
+     "contract": "05 AFFILIATE.pdf",
+     "item": "termination without cause",
+     "has_clause": false,
+     "verdict": "unlabelled",
+     "reason": "No termination-without-cause clause was found, but the answer describes one based on the renewal notice provision."
+    },
+    {
+     "id": "F8",
+     "contract": "05 AFFILIATE.pdf",
+     "item": "liability cap",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "Answer says not stated; no liability cap clause was found."
+    }
+   ],
+   "false": [],
+   "statements": 14
+  },
+  {
+   "qid": "table_217",
+   "kind": "table",
+   "contracts": [
+    6
+   ],
+   "question": "Make a table of the parties, agreement date, term and expiry, renewal, governing law, assignment, termination without cause and liability cap of this agreement.",
+   "files": [
+    "06 DeltaThree.pdf"
+   ],
+   "status": 200,
+   "seconds": 26.6,
+   "answer": "The table below summarizes the key terms of the Co-Branding and Services Agreement between RSL COM PrimeCall, Inc. and deltathree.com, Inc.\n\n| Item | Detail | Section |\n|---|---|---|\n| Parties | RSL COM PrimeCall, Inc. (\"PrimeCall\") and deltathree.com, Inc. (\"DeltaThree\") | Preamble |\n| Agreement date | Effective as of October 1, 1999 | Preamble |\n| Term and expiry | Three (3) years from the effective date, unless terminated earlier | Section 1.01 |\n| Renewal | Not stated in the searched sections | — |\n| Governing law | Laws of the State of New York, without giving effect to conflict of laws principles | Section 9.11 |\n| Assignment | DeltaThree may not assign without PrimeCall's prior written consent; PrimeCall may assign to any affiliate or in connection with a merger, consolidation, or sale of all or substantially all of its business; otherwise PrimeCall may not assign without DeltaThree's prior written consent | Section 9.09 |\n| Termination without cause | PrimeCall may terminate upon thirty (30) days' written notice at any time from and after the time that collectively RSL Communications, Ltd. and/or its Affiliates holds less than fifty percent (50%) of the voting control of DeltaThree's outstanding shares | Section 1.01 |\n| Liability cap | PrimeCall's liability is limited to DeltaThree's direct damages; DeltaThree's liability is limited to PrimeCall's direct damages | Section 7.01, Section 7.02 |",
+   "grounding": "supported",
+   "verified": true,
+   "withheld": false,
+   "answer_mode": "llm",
+   "provider": "nvidia:private/nvidia/nemotron-3.5-super-120b-a12b",
+   "corrected": false,
+   "facts": [
+    {
+     "id": "F1",
+     "contract": "06 DeltaThree.pdf",
+     "item": "parties",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly identifies RSL COM PrimeCall, Inc. and deltathree.com, Inc. as parties."
+    },
+    {
+     "id": "F2",
+     "contract": "06 DeltaThree.pdf",
+     "item": "agreement date",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer states October 1, 1999, matching the clause text."
+    },
+    {
+     "id": "F3",
+     "contract": "06 DeltaThree.pdf",
+     "item": "term and expiry",
+     "has_clause": true,
+     "verdict": "partly",
+     "reason": "Three-year term is correct, but the PrimeCall early-termination condition tied to voting control is omitted from this row."
+    },
+    {
+     "id": "F4",
+     "contract": "06 DeltaThree.pdf",
+     "item": "renewal",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No renewal clause found; answer correctly states 'Not stated.'"
+    },
+    {
+     "id": "F5",
+     "contract": "06 DeltaThree.pdf",
+     "item": "governing law",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states New York law without conflict of laws principles."
+    },
+    {
+     "id": "F6",
+     "contract": "06 DeltaThree.pdf",
+     "item": "assignment",
+     "has_clause": true,
+     "verdict": "partly",
+     "reason": "DeltaThree restriction is correct, but the affiliate/merger exception for PrimeCall is not in the clause text."
+    },
+    {
+     "id": "F7",
+     "contract": "06 DeltaThree.pdf",
+     "item": "termination without cause",
+     "has_clause": false,
+     "verdict": "unlabelled",
+     "reason": "No termination-without-cause clause was found, but the answer describes one from the term clause."
+    },
+    {
+     "id": "F8",
+     "contract": "06 DeltaThree.pdf",
+     "item": "liability cap",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states mutual liability caps limited to the other party's direct damages."
+    }
+   ],
+   "false": [],
+   "statements": 16
+  },
+  {
+   "qid": "table_211",
+   "kind": "table",
+   "contracts": [
+    7
+   ],
+   "question": "Make a table of the parties, agreement date, term and expiry, renewal, governing law, assignment, termination without cause and liability cap of this agreement.",
+   "files": [
+    "07 Medalist Diversified REIT, Inc..pdf"
+   ],
+   "status": 200,
+   "seconds": 10.7,
+   "answer": "The table below summarizes the key terms of the Consulting Agreement between Gunston Consulting, LLC and Medalist Diversified REIT, Inc.\n\n| Item | Detail | Section |\n|---|---|---|\n| Parties | Gunston Consulting, LLC (CONSULTANT) and Medalist Diversified REIT, Inc. (REIT or the Company) | 1 |\n| Agreement date | Effective as of March 1, 2020 | Preamble |\n| Term and expiry | Twelve (12) months from the date of the Agreement | SOW Term |\n| Renewal | Automatically renews for an additional twelve (12) months if not otherwise terminated under Section 8 | SOW Term |\n| Governing law | Laws of the Commonwealth of Virginia, without regard to conflict of laws principles | 9.6 |\n| Assignment | REIT's rights and obligations bind successors and assigns; CONSULTANT may not assign any rights or obligations | 9.4 |\n| Termination without cause | Company may terminate on ninety (90) days' written notice; CONSULTANT may terminate on ninety (90) days' written notice | 8(c), 8(d) |\n| Liability cap | No liability cap provision appears in the sections of this contract that were searched | — |",
+   "grounding": "partially_supported",
+   "verified": false,
+   "withheld": false,
+   "answer_mode": "llm",
+   "provider": "nvidia:private/nvidia/nemotron-3.5-super-120b-a12b",
+   "corrected": false,
+   "facts": [
+    {
+     "id": "F1",
+     "contract": "07 Medalist Diversified REIT, Inc..pdf",
+     "item": "parties",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly identifies Gunston Consulting, LLC and Medalist Diversified REIT, Inc. as parties."
+    },
+    {
+     "id": "F2",
+     "contract": "07 Medalist Diversified REIT, Inc..pdf",
+     "item": "agreement date",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer states March 1, 2020, matching the clause text."
+    },
+    {
+     "id": "F3",
+     "contract": "07 Medalist Diversified REIT, Inc..pdf",
+     "item": "term and expiry",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer states twelve months from date of Agreement, matching clause text."
+    },
+    {
+     "id": "F4",
+     "contract": "07 Medalist Diversified REIT, Inc..pdf",
+     "item": "renewal",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly describes automatic renewal for additional twelve months if not terminated."
+    },
+    {
+     "id": "F5",
+     "contract": "07 Medalist Diversified REIT, Inc..pdf",
+     "item": "governing law",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states Virginia law without conflict of laws principles."
+    },
+    {
+     "id": "F6",
+     "contract": "07 Medalist Diversified REIT, Inc..pdf",
+     "item": "assignment",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states CONSULTANT may not assign rights or obligations."
+    },
+    {
+     "id": "F7",
+     "contract": "07 Medalist Diversified REIT, Inc..pdf",
+     "item": "termination without cause",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states 90 days' written notice for both parties' termination without cause."
+    },
+    {
+     "id": "F8",
+     "contract": "07 Medalist Diversified REIT, Inc..pdf",
+     "item": "liability cap",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No clause found; answer correctly states no liability cap provision exists."
+    }
+   ],
+   "false": [],
+   "statements": 8
+  },
+  {
+   "qid": "table_19",
+   "kind": "table",
+   "contracts": [
+    8
+   ],
+   "question": "Make a table of the parties, agreement date, term and expiry, renewal, governing law, assignment, termination without cause and liability cap of this agreement.",
+   "files": [
+    "08 Mobimagic.pdf"
+   ],
+   "status": 200,
+   "seconds": 8.6,
+   "answer": "The table below summarizes the key terms of the Service Agreement between PC Financial Services Private Limited and Mobimagic Co., Ltd.\n\n| Item | Detail | Section |\n|---|---|---|\n| Parties | PC Financial Services Private Limited (India) and Mobimagic Co., Ltd. (China) | Preamble |\n| Agreement date | April 1st 2019 (Effective Date) | Preamble |\n| Term and expiry | April 1st 2019 through March 30, 2020 (Service Period) | Section 1.5, Section 9.1 |\n| Renewal | May be extended or renewed by the Parties in a writing executed by authorized representatives of each Party | Section 9.1 |\n| Governing law | Laws of India; courts of New Delhi have exclusive jurisdiction; arbitration in New Delhi under the Arbitration and Conciliation Act, 1996 | Section 10.3 |\n| Assignment | May not be assigned, delegated, or transferred without the other Party's express prior written consent; attempted assignment in violation is null and void | Section 10.5 |\n| Termination without cause | Not stated; termination is permitted for material breach not remedied within 30 days after written notice, or automatically if required by law/regulations or upon insolvency events | Section 9.2, Section 9.3 |\n| Liability cap | Neither party's total cumulative liability will exceed the aggregate amount of fees and expenses owed by PC Financial to Mobimagic for services performed under the Agreement | Section 10.2 |",
+   "grounding": "partially_supported",
+   "verified": false,
+   "withheld": false,
+   "answer_mode": "llm",
+   "provider": "nvidia:private/nvidia/nemotron-3.5-super-120b-a12b",
+   "corrected": false,
+   "facts": [
+    {
+     "id": "F1",
+     "contract": "08 Mobimagic.pdf",
+     "item": "parties",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly identifies PC Financial Services Private Limited and Mobimagic Co., Ltd. as parties."
+    },
+    {
+     "id": "F2",
+     "contract": "08 Mobimagic.pdf",
+     "item": "agreement date",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer states April 1st 2019 as the agreement date, matching the clause text."
+    },
+    {
+     "id": "F3",
+     "contract": "08 Mobimagic.pdf",
+     "item": "term and expiry",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer states April 1st 2019 through March 30, 2020, matching the Service Period clause."
+    },
+    {
+     "id": "F4",
+     "contract": "08 Mobimagic.pdf",
+     "item": "renewal",
+     "has_clause": true,
+     "verdict": "unlabelled",
+     "reason": "No renewal clause was found, but the answer describes a renewal provision in Section 9.1."
+    },
+    {
+     "id": "F5",
+     "contract": "08 Mobimagic.pdf",
+     "item": "governing law",
+     "has_clause": true,
+     "verdict": "partly",
+     "reason": "Laws of India is correct, but answer adds New Delhi jurisdiction/arbitration not in the clause text."
+    },
+    {
+     "id": "F6",
+     "contract": "08 Mobimagic.pdf",
+     "item": "assignment",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states no assignment without express prior written consent, matching the clause."
+    },
+    {
+     "id": "F7",
+     "contract": "08 Mobimagic.pdf",
+     "item": "termination without cause",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No termination-without-cause clause was found; answer says 'Not stated,' which is correct."
+    },
+    {
+     "id": "F8",
+     "contract": "08 Mobimagic.pdf",
+     "item": "liability cap",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states liability cap as aggregate fees owed by PC Financial to Mobimagic."
+    }
+   ],
+   "false": [],
+   "statements": 16
+  },
+  {
+   "qid": "table_309",
+   "kind": "table",
+   "contracts": [
+    10
+   ],
+   "question": "Make a table of the parties, agreement date, term and expiry, renewal, governing law, assignment, termination without cause and liability cap of this agreement.",
+   "files": [
+    "10 Premier Nutrition Corporation.pdf"
+   ],
+   "status": 200,
+   "seconds": 5.9,
+   "answer": "The table below summarizes the requested items for the Manufacturing Agreement between Stremick's Heritage Foods, LLC and Premier Nutrition Corporation, as amended by Amendment No. 2 effective October 1, 2018.\n\n| Item | Detail | Section |\n|---|---|---|\n| Parties | Stremick's Heritage Foods, LLC (\"Heritage\") and Premier Nutrition Corporation (\"Premier\") | Preamble |\n| Agreement date | July 1, 2017 | Preamble |\n| Term and expiry | The Second Amendment is effective from October 1, 2018 and expires on December 31, 2021 | Section 1 |\n| Renewal | Not stated in the searched sections | Not stated |\n| Governing law | Not stated in the searched sections | Not stated |\n| Assignment | Not stated in the searched sections | Not stated |\n| Termination without cause | Not stated in the searched sections | Not stated |\n| Liability cap | Not stated in the searched sections | Not stated |",
+   "grounding": "supported",
+   "verified": true,
+   "withheld": false,
+   "answer_mode": "llm",
+   "provider": "nvidia:private/nvidia/nemotron-3.5-super-120b-a12b",
+   "corrected": false,
+   "facts": [
+    {
+     "id": "F1",
+     "contract": "10 Premier Nutrition Corporation.pdf",
+     "item": "parties",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Correctly identifies Stremick's Heritage Foods, LLC and Premier Nutrition Corporation as the parties."
+    },
+    {
+     "id": "F2",
+     "contract": "10 Premier Nutrition Corporation.pdf",
+     "item": "agreement date",
+     "has_clause": true,
+     "verdict": "wrong",
+     "reason": "Clause text shows October 1, 2018 as the agreement date; answer says July 1, 2017."
+    },
+    {
+     "id": "F3",
+     "contract": "10 Premier Nutrition Corporation.pdf",
+     "item": "term and expiry",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Correctly states effective from October 1, 2018 and expires December 31, 2021."
+    },
+    {
+     "id": "F4",
+     "contract": "10 Premier Nutrition Corporation.pdf",
+     "item": "renewal",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No renewal clause found; answer correctly says not stated."
+    },
+    {
+     "id": "F5",
+     "contract": "10 Premier Nutrition Corporation.pdf",
+     "item": "governing law",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No governing law clause found; answer correctly says not stated."
+    },
+    {
+     "id": "F6",
+     "contract": "10 Premier Nutrition Corporation.pdf",
+     "item": "assignment",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No assignment clause found; answer correctly says not stated."
+    },
+    {
+     "id": "F7",
+     "contract": "10 Premier Nutrition Corporation.pdf",
+     "item": "termination without cause",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No termination without cause clause found; answer correctly says not stated."
+    },
+    {
+     "id": "F8",
+     "contract": "10 Premier Nutrition Corporation.pdf",
+     "item": "liability cap",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No liability cap clause found; answer correctly says not stated."
+    }
+   ],
+   "false": [],
+   "statements": 16
+  },
+  {
+   "qid": "table_162",
+   "kind": "table",
+   "contracts": [
+    9
+   ],
+   "question": "Make a table of the parties, agreement date, term and expiry, renewal, governing law, assignment, termination without cause and liability cap of this agreement.",
+   "files": [
+    "09 ASHWORTH, INC..pdf"
+   ],
+   "status": 200,
+   "seconds": 16.5,
+   "answer": "The table below summarizes the requested items for the Promotion Agreement among Ashworth, Inc., James W. Nantz III and Nantz Communications, Inc.\n\n| Item | Detail | Section |\n|---|---|---|\n| Parties | Ashworth, Inc. (the \"Company\" or \"Ashworth\"), James W. Nantz III (\"Nantz\") and Nantz Communications, Inc. (\"Nantz Communications\") | Preamble |\n| Agreement date | Effective as of June 1, 1998; executed December 16, 1998 | Preamble; signature block |\n| Term and expiry | Commences June 1, 1998 and continues for three (3) years, expiring May 31, 2001 | Section 2 |\n| Renewal | No renewal provision appears in the sections of this contract that were searched | Section 2 |\n| Governing law | Laws of the State of California | Section 25 |\n| Assignment | Nantz Communications or Nantz may not assign rights or delegate duties without the Company's written consent; Nantz Communications may assign monetary benefits and may assign the Agreement to Nantz at any time | Section 22 |\n| Termination without cause | Termination by mutual consent of the Company, Nantz Communications and Nantz | Section 18 |\n| Liability cap | No liability cap provision appears in the sections of this contract that were searched | Indemnification |",
+   "grounding": "partially_supported",
+   "verified": false,
+   "withheld": false,
+   "answer_mode": "llm",
+   "provider": "nvidia:private/nvidia/nemotron-3.5-super-120b-a12b",
+   "corrected": false,
+   "facts": [
+    {
+     "id": "F1",
+     "contract": "09 ASHWORTH, INC..pdf",
+     "item": "parties",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly identifies Ashworth, Inc., James W. Nantz III, and Nantz Communications, Inc. as parties."
+    },
+    {
+     "id": "F2",
+     "contract": "09 ASHWORTH, INC..pdf",
+     "item": "agreement date",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer states effective date June 1, 1998, matching clause text."
+    },
+    {
+     "id": "F3",
+     "contract": "09 ASHWORTH, INC..pdf",
+     "item": "term and expiry",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states commencement June 1, 1998, three-year term, expiring May 31, 2001."
+    },
+    {
+     "id": "F4",
+     "contract": "09 ASHWORTH, INC..pdf",
+     "item": "renewal",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No clause found; answer correctly states no renewal provision found."
+    },
+    {
+     "id": "F5",
+     "contract": "09 ASHWORTH, INC..pdf",
+     "item": "governing law",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states governing law is California."
+    },
+    {
+     "id": "F6",
+     "contract": "09 ASHWORTH, INC..pdf",
+     "item": "assignment",
+     "has_clause": true,
+     "verdict": "partly",
+     "reason": "Main restriction on Nantz side is correct, but answer omits the restriction on the Company assigning rights and adds unverified details."
+    },
+    {
+     "id": "F7",
+     "contract": "09 ASHWORTH, INC..pdf",
+     "item": "termination without cause",
+     "has_clause": false,
+     "verdict": "wrong",
+     "reason": "No clause found, but answer describes a termination-by-mutual-consent provision."
+    },
+    {
+     "id": "F8",
+     "contract": "09 ASHWORTH, INC..pdf",
+     "item": "liability cap",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No clause found; answer correctly states no liability cap provision found."
+    }
+   ],
+   "false": [
+    {
+     "statement": "Assignment — Section 22",
+     "contract_says": "The ASSIGNMENT section is a standalone section with no numbered paragraph; Section 22 is a termination provision ('A finding of insolvency or bankruptcy against the other party')",
+     "why": "Assignment is not in Section 22; Section 22 is a termination clause."
+    }
+   ],
+   "statements": 16
+  },
+  {
+   "qid": "table_341",
+   "kind": "table",
+   "contracts": [
+    11
+   ],
+   "question": "Make a table of the parties, agreement date, term and expiry, renewal, governing law, assignment, termination without cause and liability cap of this agreement.",
+   "files": [
+    "11 EZJR.pdf"
+   ],
+   "status": 200,
+   "seconds": 6.5,
+   "answer": "The table below summarizes the requested terms of the Software Maintenance Agreement between Leader Act Ltd HK and EZJR, Inc.\n\n| Item | Detail | Section |\n|---|---|---|\n| Parties | Leader Act Ltd HK (\"LEADER\") and EZJR, Inc. (\"EZJR\") | Preamble |\n| Agreement date | October 13, 2016 | Preamble |\n| Term and expiry | LEADER maintains the software for an additional five years as of the agreement date | Section 1 |\n| Renewal | Not stated in the searched sections | Not stated |\n| Governing law | Laws of the State of Nevada | Section 4 |\n| Assignment | Binding on and inures to the benefit of the parties and their respective successors and assigns | Section 8 |\n| Termination without cause | Not stated in the searched sections | Not stated |\n| Liability cap | Not stated in the searched sections | Not stated |",
+   "grounding": "partially_supported",
+   "verified": false,
+   "withheld": false,
+   "answer_mode": "llm",
+   "provider": "nvidia:private/nvidia/nemotron-3.5-super-120b-a12b",
+   "corrected": false,
+   "facts": [
+    {
+     "id": "F1",
+     "contract": "11 EZJR.pdf",
+     "item": "parties",
+     "has_clause": true,
+     "verdict": "partly",
+     "reason": "Answer adds 'HK' to Leader Act Ltd, which is not in the clause text."
+    },
+    {
+     "id": "F2",
+     "contract": "11 EZJR.pdf",
+     "item": "agreement date",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer states October 13, 2016, matching the clause text."
+    },
+    {
+     "id": "F3",
+     "contract": "11 EZJR.pdf",
+     "item": "term and expiry",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states LEADER maintains software for an additional five years from agreement date."
+    },
+    {
+     "id": "F4",
+     "contract": "11 EZJR.pdf",
+     "item": "renewal",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No clause found; answer says 'Not stated', which is correct."
+    },
+    {
+     "id": "F5",
+     "contract": "11 EZJR.pdf",
+     "item": "governing law",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer states laws of the State of Nevada, matching the clause text."
+    },
+    {
+     "id": "F6",
+     "contract": "11 EZJR.pdf",
+     "item": "assignment",
+     "has_clause": false,
+     "verdict": "unlabelled",
+     "reason": "No assignment clause was found, but the answer describes one (successors and assigns)."
+    },
+    {
+     "id": "F7",
+     "contract": "11 EZJR.pdf",
+     "item": "termination without cause",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No clause found; answer says 'Not stated', which is correct."
+    },
+    {
+     "id": "F8",
+     "contract": "11 EZJR.pdf",
+     "item": "liability cap",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No clause found; answer says 'Not stated', which is correct."
+    }
+   ],
+   "false": [],
+   "statements": 16
+  },
+  {
+   "qid": "comparison_3_258",
+   "kind": "comparison",
+   "contracts": [
+    2,
+    3
+   ],
+   "question": "Compare the term and expiry, renewal, governing law, assignment, termination without cause and liability cap of these two agreements.",
+   "files": [
+    "02 ADAMS GOLF.pdf",
+    "03 Porex Corporation.pdf"
+   ],
+   "status": 200,
+   "seconds": 13.5,
+   "answer": "| Item | 02 ADAMS GOLF.pdf | 03 Porex Corporation.pdf |\n|---|---|---|\n| Term and expiry | Term of [* ****] years and [*****] months commencing September 1, 2004 and terminating on a redacted day and month | Not stated; the First Amendment is dated June 22, 2018 and amends a Supply and Manufacturing Agreement dated April 1, 2017 |\n| Renewal | Not stated | Not stated |\n| Governing law | Laws of the State of Kansas | Not stated |\n| Assignment | Neither ADAMS GOLF nor CONSULTANT may assign, alienate or otherwise transfer any rights or obligations | Not stated |\n| Termination without cause | ADAMS GOLF may terminate on thirty (30) days' written notice if CONSULTANT dies or is unable to play tour golf at all; either party may terminate for cause upon fifteen (15) days' written notice if a material breach is not rectified within that period | Not stated |\n| Liability cap | Not stated | Not stated |\n\n- The ADAMS GOLF agreement states a fixed term beginning September 1, 2004 with redacted length and expiry, while the Porex amendment does not state a term or expiry for the underlying agreement.\n- ADAMS GOLF is governed by Kansas law; no governing law appears in the Porex passages.\n- ADAMS GOLF prohibits assignment by either party; the Porex passages are silent on assignment.",
+   "grounding": "partially_supported",
+   "verified": false,
+   "withheld": false,
+   "answer_mode": "llm",
+   "provider": "nvidia:private/nvidia/nemotron-3.5-super-120b-a12b",
+   "corrected": false,
+   "facts": [
+    {
+     "id": "F1",
+     "contract": "02 ADAMS GOLF.pdf",
+     "item": "term and expiry",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer matches clause: fixed term from Sept 1, 2004, redacted length and expiry."
+    },
+    {
+     "id": "F2",
+     "contract": "02 ADAMS GOLF.pdf",
+     "item": "renewal",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No renewal clause found; answer says 'Not stated'."
+    },
+    {
+     "id": "F3",
+     "contract": "02 ADAMS GOLF.pdf",
+     "item": "governing law",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states Kansas law as governing law."
+    },
+    {
+     "id": "F4",
+     "contract": "02 ADAMS GOLF.pdf",
+     "item": "assignment",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states neither party may assign or transfer rights/obligations."
+    },
+    {
+     "id": "F5",
+     "contract": "02 ADAMS GOLF.pdf",
+     "item": "termination without cause",
+     "has_clause": false,
+     "verdict": "unlabelled",
+     "reason": "No clause found, but answer describes specific termination provisions."
+    },
+    {
+     "id": "F6",
+     "contract": "02 ADAMS GOLF.pdf",
+     "item": "liability cap",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No liability cap clause found; answer says 'Not stated'."
+    },
+    {
+     "id": "F7",
+     "contract": "03 Porex Corporation.pdf",
+     "item": "term and expiry",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No term/expiry clause found; answer says 'Not stated'."
+    },
+    {
+     "id": "F8",
+     "contract": "03 Porex Corporation.pdf",
+     "item": "renewal",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No renewal clause found; answer says 'Not stated'."
+    },
+    {
+     "id": "F9",
+     "contract": "03 Porex Corporation.pdf",
+     "item": "governing law",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No governing law clause found; answer says 'Not stated'."
+    },
+    {
+     "id": "F10",
+     "contract": "03 Porex Corporation.pdf",
+     "item": "assignment",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No assignment clause found; answer says 'Not stated'."
+    },
+    {
+     "id": "F11",
+     "contract": "03 Porex Corporation.pdf",
+     "item": "termination without cause",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No termination without cause clause found; answer says 'Not stated'."
+    },
+    {
+     "id": "F12",
+     "contract": "03 Porex Corporation.pdf",
+     "item": "liability cap",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No liability cap clause found; answer says 'Not stated'."
+    }
+   ],
+   "false": [],
+   "statements": 18
+  },
+  {
+   "qid": "comparison_306_257",
+   "kind": "comparison",
+   "contracts": [
+    0,
+    1
+   ],
+   "question": "Compare the term and expiry, renewal, governing law, assignment, termination without cause and liability cap of these two agreements.",
+   "files": [
+    "00 Flotek Chemistry, LLC.pdf",
+    "01 CORAL GOLD RESOURCES LTD..pdf"
+   ],
+   "status": 200,
+   "seconds": 33.6,
+   "answer": "| Item | 01 CORAL GOLD RESOURCES LTD..pdf | 00 Flotek Chemistry, LLC.pdf |\n|---|---|---|\n| Term and expiry | Five (5) years commencing on the Effective Date (February 1, 2020) and ending on January 31, 2025, unless terminated earlier | Begins on the date hereof (February 28, 2019) and expires December 31, 2023, subject to early termination |\n| Renewal | Not stated — the agreement ends on January 31, 2025 unless terminated earlier; no renewal or extension provision appears | Flotek may, by written notice given to FCC on or before September 30, 2023, elect for the Term to be extended to December 31, 2024 |\n| Governing law | Laws of the Province of British Columbia and the federal laws of Canada applicable therein | Laws of the state of Delaware |\n| Assignment | Neither this Agreement nor any rights under it may be assigned without the written consent of all parties | FCC may not assign or delegate its rights or obligations; the Agreement is binding on the parties and their successors and assigns |\n| Termination without cause | Either party may terminate at any time prior to expiry of the Term: the Consultant on not less than 3 months' prior notice; the Company on 3 months' prior notice plus a termination payment equal to the annual Consulting Fee | Not stated — termination provisions cover material breach (with 30-day cure) and bankruptcy, but no termination without cause appears in the searched sections |\n| Liability cap | Neither party shall be liable for any consequential loss, including loss of profit, revenue or capital | Not stated — no liability cap provision appears in the searched sections |\n\n- The Coral Gold agreement has a fixed five-year term ending January 31, 2025 with no renewal right, while the Flotek agreement runs to December 31, 2023 with a Flotek-only extension option to December 31, 2024.\n- Coral Gold is governed by British Columbia and Canadian federal law, whereas Flotek is governed by Delaware law.\n- Coral Gold permits either party to terminate without cause on 3 months' notice (with a termination payment payable by the Company), while the Flotek agreement contains no termination-without-cause provision in the sections searched.",
+   "grounding": "partially_supported",
+   "verified": false,
+   "withheld": false,
+   "answer_mode": "llm",
+   "provider": "nvidia:private/nvidia/nemotron-3.5-super-120b-a12b",
+   "corrected": true,
+   "facts": [
+    {
+     "id": "F1",
+     "contract": "00 Flotek Chemistry, LLC.pdf",
+     "item": "term and expiry",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states term begins on date hereof and expires December 31, 2023, subject to early termination."
+    },
+    {
+     "id": "F2",
+     "contract": "00 Flotek Chemistry, LLC.pdf",
+     "item": "renewal",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No renewal clause found; answer says 'Not stated' for Coral Gold renewal."
+    },
+    {
+     "id": "F3",
+     "contract": "00 Flotek Chemistry, LLC.pdf",
+     "item": "governing law",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states Delaware law as governing law for Flotek."
+    },
+    {
+     "id": "F4",
+     "contract": "00 Flotek Chemistry, LLC.pdf",
+     "item": "assignment",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states FCC may not assign or delegate rights or obligations."
+    },
+    {
+     "id": "F5",
+     "contract": "00 Flotek Chemistry, LLC.pdf",
+     "item": "termination without cause",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No termination-without-cause clause found; answer says 'Not stated' for Flotek."
+    },
+    {
+     "id": "F6",
+     "contract": "00 Flotek Chemistry, LLC.pdf",
+     "item": "liability cap",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No liability cap clause found; answer says 'Not stated' for Flotek."
+    },
+    {
+     "id": "F7",
+     "contract": "01 CORAL GOLD RESOURCES LTD..pdf",
+     "item": "term and expiry",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states five-year term from Effective Date ending January 31, 2025."
+    },
+    {
+     "id": "F8",
+     "contract": "01 CORAL GOLD RESOURCES LTD..pdf",
+     "item": "renewal",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No renewal clause found; answer says 'Not stated' for Coral Gold renewal."
+    },
+    {
+     "id": "F9",
+     "contract": "01 CORAL GOLD RESOURCES LTD..pdf",
+     "item": "governing law",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states British Columbia and Canadian federal law as governing law."
+    },
+    {
+     "id": "F10",
+     "contract": "01 CORAL GOLD RESOURCES LTD..pdf",
+     "item": "assignment",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states no assignment without written consent of all parties."
+    },
+    {
+     "id": "F11",
+     "contract": "01 CORAL GOLD RESOURCES LTD..pdf",
+     "item": "termination without cause",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly describes both parties' termination-without-cause rights, notice periods, and termination payment."
+    },
+    {
+     "id": "F12",
+     "contract": "01 CORAL GOLD RESOURCES LTD..pdf",
+     "item": "liability cap",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states neither party liable for consequential loss including loss of profit, revenue or capital."
+    }
+   ],
+   "false": [],
+   "statements": 24
+  },
+  {
+   "qid": "comparison_217_211",
+   "kind": "comparison",
+   "contracts": [
+    6,
+    7
+   ],
+   "question": "Compare the term and expiry, renewal, governing law, assignment, termination without cause and liability cap of these two agreements.",
+   "files": [
+    "06 DeltaThree.pdf",
+    "07 Medalist Diversified REIT, Inc..pdf"
+   ],
+   "status": 200,
+   "seconds": 19.2,
+   "answer": "| Item | 06 DeltaThree.pdf | 07 Medalist Diversified REIT, Inc..pdf |\n|---|---|---|\n| Term and expiry | Three (3) years effective as of the date first stated above, unless terminated earlier | Twelve (12) months from the date of the Agreement |\n| Renewal | Not stated | Automatically renews for an additional twelve (12) months if not otherwise terminated according to Section 8 |\n| Governing law | Laws of the State of New York | Laws of the Commonwealth of Virginia |\n| Assignment | DeltaThree may not assign without PrimeCall's prior written consent; PrimeCall may assign to any affiliate or in connection with a merger, consolidation, or sale of all or substantially all of its business; otherwise PrimeCall may not assign without DeltaThree's prior written consent | REIT's rights and obligations inure to successors and assigns; CONSULTANT may not assign any rights or obligations |\n| Termination without cause | PrimeCall may terminate upon thirty (30) days' written notice once RSL Communications, Ltd. and/or its Affiliates hold less than fifty percent (50%) of DeltaThree's voting control | Company may terminate on ninety (90) days' written notice for any or no reason; CONSULTANT may terminate by giving ninety (90) days' written notice to REIT |\n| Liability cap | PrimeCall disclaims all warranties and is not liable for special, incidental, or consequential damages including loss of profits, revenues, or data; DeltaThree disclaims all warranties and is not liable for special, incidental, or consequential damages including loss of profits, revenues, or data | Not stated |\n\n- The DeltaThree agreement runs for a fixed three-year term with no renewal provision, while the Medalist agreement runs for twelve months and automatically renews for another twelve months unless terminated under Section 8.\n- DeltaThree's governing law is New York, whereas Medalist's is Virginia.\n- DeltaThree's assignment clause permits PrimeCall to assign to affiliates or in a change-of-control sale without consent, while Medalist bars CONSULTANT from assigning any rights or obligations.",
+   "grounding": "partially_supported",
+   "verified": false,
+   "withheld": false,
+   "answer_mode": "llm",
+   "provider": "nvidia:private/nvidia/nemotron-3.5-super-120b-a12b",
+   "corrected": false,
+   "facts": [
+    {
+     "id": "F1",
+     "contract": "06 DeltaThree.pdf",
+     "item": "term and expiry",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states three-year term effective from date first stated, unless terminated earlier."
+    },
+    {
+     "id": "F2",
+     "contract": "06 DeltaThree.pdf",
+     "item": "renewal",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "Answer says 'Not stated' for DeltaThree renewal, matching no clause found."
+    },
+    {
+     "id": "F3",
+     "contract": "06 DeltaThree.pdf",
+     "item": "governing law",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly identifies New York law for DeltaThree and Virginia law for Medalist."
+    },
+    {
+     "id": "F4",
+     "contract": "06 DeltaThree.pdf",
+     "item": "assignment",
+     "has_clause": true,
+     "verdict": "partly",
+     "reason": "DeltaThree restriction correct, but answer adds affiliate/merger exception for PrimeCall not in clause text."
+    },
+    {
+     "id": "F5",
+     "contract": "06 DeltaThree.pdf",
+     "item": "termination without cause",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "Answer correctly describes PrimeCall's conditional termination right and Medalist's 90-day no-cause termination."
+    },
+    {
+     "id": "F6",
+     "contract": "06 DeltaThree.pdf",
+     "item": "liability cap",
+     "has_clause": true,
+     "verdict": "partly",
+     "reason": "Correctly notes consequential damages exclusion but omits the direct-damages liability cap for each party."
+    },
+    {
+     "id": "F7",
+     "contract": "07 Medalist Diversified REIT, Inc..pdf",
+     "item": "term and expiry",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states twelve-month term from date of Agreement for Medalist."
+    },
+    {
+     "id": "F8",
+     "contract": "07 Medalist Diversified REIT, Inc..pdf",
+     "item": "renewal",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly describes automatic twelve-month renewal unless terminated per Section 8."
+    },
+    {
+     "id": "F9",
+     "contract": "07 Medalist Diversified REIT, Inc..pdf",
+     "item": "governing law",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly identifies Commonwealth of Virginia as governing law."
+    },
+    {
+     "id": "F10",
+     "contract": "07 Medalist Diversified REIT, Inc..pdf",
+     "item": "assignment",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states CONSULTANT may not assign rights or obligations."
+    },
+    {
+     "id": "F11",
+     "contract": "07 Medalist Diversified REIT, Inc..pdf",
+     "item": "termination without cause",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly describes 90-day notice termination by Company for any/no reason and by CONSULTANT."
+    },
+    {
+     "id": "F12",
+     "contract": "07 Medalist Diversified REIT, Inc..pdf",
+     "item": "liability cap",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "Answer says 'Not stated' for Medalist liability cap, matching no clause found."
+    }
+   ],
+   "false": [],
+   "statements": 24
+  },
+  {
+   "qid": "comparison_305_139",
+   "kind": "comparison",
+   "contracts": [
+    4,
+    5
+   ],
+   "question": "Compare the term and expiry, renewal, governing law, assignment, termination without cause and liability cap of these two agreements.",
+   "files": [
+    "04 UTEK Corporation.pdf",
+    "05 AFFILIATE.pdf"
+   ],
+   "status": 200,
+   "seconds": 56.8,
+   "answer": "| Item | 05 AFFILIATE.pdf | 04 UTEK Corporation.pdf |\n|---|---|---|\n| Term and expiry | 180 days from the date set forth below unless Network 1, Visa, MasterCard or Harris Bank does not approve Affiliate’s ISO application, in which case the Term is 3 years | 12 months unless terminated sooner |\n| Renewal | Automatically renews for successive one-year terms unless terminated by either party with 30 days’ written notice that the Agreement will not be renewed, or unless Affiliate enters into a Processing agreement with Network 1 and an ISO Sponsorship agreement with Harris Bank, in which case it automatically terminates concurrent with execution of such agreements | May be renewed upon mutual, written agreement of the parties |\n| Governing law | Not stated | Not stated |\n| Assignment | Network 1 may assign or delegate, in whole or in part, without the prior written consent of the other party; Affiliate may not assign or delegate without prior written consent from Network 1, which shall not be unreasonably withheld | UTEK may not assign or delegate its rights and obligations without the prior written consent of MKOS, and any such purported assignment is null and void; UTEK may assign this Agreement or any portion of its Compensation to its subsidiaries in its sole discretion |\n| Termination without cause | Not stated | Either party may terminate this Agreement at any time with 30 days’ written notice |\n| Liability cap | Not stated | Not stated |\n\n- The 05 AFFILIATE.pdf agreement has a fixed initial term of 180 days (or 3 years if ISO approval is denied) with automatic one-year renewals, while the 04 UTEK Corporation.pdf agreement runs for 12 months and renews only by mutual written agreement.\n- Only the 04 UTEK Corporation.pdf agreement permits termination without cause at any time on 30 days’ written notice by either party; the 05 AFFILIATE.pdf agreement lists termination events but does not state a general without-cause right.\n- Neither agreement states a governing law or a liability cap in the sections searched.",
+   "grounding": "supported",
+   "verified": true,
+   "withheld": false,
+   "answer_mode": "llm",
+   "provider": "openrouter:nvidia/nemotron-3.5-super-vl:free",
+   "corrected": false,
+   "facts": [
+    {
+     "id": "F1",
+     "contract": "04 UTEK Corporation.pdf",
+     "item": "term and expiry",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer states 12 months unless terminated sooner, matching the clause text."
+    },
+    {
+     "id": "F2",
+     "contract": "04 UTEK Corporation.pdf",
+     "item": "renewal",
+     "has_clause": false,
+     "verdict": "wrong",
+     "reason": "No renewal clause was found, but the answer describes a mutual written agreement renewal provision."
+    },
+    {
+     "id": "F3",
+     "contract": "04 UTEK Corporation.pdf",
+     "item": "governing law",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No governing law clause was found; the answer correctly says 'Not stated.'"
+    },
+    {
+     "id": "F4",
+     "contract": "04 UTEK Corporation.pdf",
+     "item": "assignment",
+     "has_clause": true,
+     "verdict": "partly",
+     "reason": "Correctly states UTEK cannot assign without MKOS consent, but adds an unsupported subsidiary-compensation assignment right."
+    },
+    {
+     "id": "F5",
+     "contract": "04 UTEK Corporation.pdf",
+     "item": "termination without cause",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states either party may terminate with 30 days' written notice."
+    },
+    {
+     "id": "F6",
+     "contract": "04 UTEK Corporation.pdf",
+     "item": "liability cap",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No liability cap clause was found; the answer correctly says 'Not stated.'"
+    },
+    {
+     "id": "F7",
+     "contract": "05 AFFILIATE.pdf",
+     "item": "term and expiry",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer accurately states 180 days initial term with 3-year alternative if ISO not approved."
+    },
+    {
+     "id": "F8",
+     "contract": "05 AFFILIATE.pdf",
+     "item": "renewal",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer accurately describes automatic one-year renewals, 30-day notice, and termination on new agreements."
+    },
+    {
+     "id": "F9",
+     "contract": "05 AFFILIATE.pdf",
+     "item": "governing law",
+     "has_clause": true,
+     "verdict": "wrong",
+     "reason": "Clause text specifies arbitration in San Antonio, TX and McLean, VA, but answer says 'Not stated.'"
+    },
+    {
+     "id": "F10",
+     "contract": "05 AFFILIATE.pdf",
+     "item": "assignment",
+     "has_clause": true,
+     "verdict": "partly",
+     "reason": "Correctly states Affiliate needs Network 1 consent, but adds 'not unreasonably withheld' and Network 1 assignment right not in clause."
+    },
+    {
+     "id": "F11",
+     "contract": "05 AFFILIATE.pdf",
+     "item": "termination without cause",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No termination-without-cause clause was found; the answer correctly says 'Not stated.'"
+    },
+    {
+     "id": "F12",
+     "contract": "05 AFFILIATE.pdf",
+     "item": "liability cap",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No liability cap clause was found; the answer correctly says 'Not stated.'"
+    }
+   ],
+   "false": [
+    {
+     "statement": "Governing law for 05 AFFILIATE.pdf: Not stated",
+     "contract_says": "8.05 GOVERNING LAW. All disputes or claims by Payment Data Systems hereunder shall be resolved by arbitration in McLean, Virginia… All disputes or claims by NETWORK 1 hereunder shall be resolved by arbitration in San Antonio, Texas",
+     "why": "Section 8.05 is explicitly titled 'GOVERNING LAW' and specifies arbitration venues and rules."
+    }
+   ],
+   "statements": 22
+  },
+  {
+   "qid": "comparison_19_162",
+   "kind": "comparison",
+   "contracts": [
+    8,
+    9
+   ],
+   "question": "Compare the term and expiry, renewal, governing law, assignment, termination without cause and liability cap of these two agreements.",
+   "files": [
+    "08 Mobimagic.pdf",
+    "09 ASHWORTH, INC..pdf"
+   ],
+   "status": 200,
+   "seconds": 27.0,
+   "answer": "| Item | 08 Mobimagic.pdf | 09 ASHWORTH, INC..pdf |\n|---|---|---|\n| Term and expiry | Commences on the Effective Date (April 1, 2019) and continues for the Service Period (April 1, 2019 through March 30, 2020) | Commences June 1, 1998 and continues for three years expiring May 31, 2001 |\n| Renewal | May be extended or renewed by the Parties in a writing executed by authorized representatives of each Party | Not stated |\n| Governing law | Laws of India; courts of New Delhi have exclusive jurisdiction; arbitration under the Arbitration and Conciliation Act, 1996, seat New Delhi | Laws of the State of California; jurisdiction and venue in California courts |\n| Assignment | May not be assigned, delegated, or transferred without the other Party's express prior written consent; attempted assignment is null and void | Nantz Communications and Nantz may not assign rights or delegate duties without the Company's written consent; Nantz Communications may assign monetary benefits and may assign the Agreement to Nantz at any time |\n| Termination without cause | Not stated | Not stated |\n| Liability cap | Neither party liable for consequential, indirect, exemplary, special, or incidental damages; total cumulative liability capped at the aggregate amount of fees and expenses owed by PC Financial to Mobimagic for services performed | Not stated |\n\n- The Mobimagic agreement runs for a fixed one-year Service Period (April 1, 2019 to March 30, 2020) and expressly allows written renewal, while the Ashworth agreement runs a fixed three-year term (June 1, 1998 to May 31, 2001) with no renewal clause found.\n- Mobimagic is governed by Indian law with arbitration in New Delhi, whereas Ashworth is governed by California law with venue in California courts.\n- Neither agreement contains a termination-without-cause provision; Mobimagic permits termination for material breach after 30 days' notice and automatic termination on insolvency events, while Ashworth's termination provisions do not include a without-cause right.",
+   "grounding": "partially_supported",
+   "verified": false,
+   "withheld": false,
+   "answer_mode": "llm",
+   "provider": "nvidia:private/nvidia/nemotron-3.5-super-120b-a12b",
+   "corrected": false,
+   "facts": [
+    {
+     "id": "F1",
+     "contract": "08 Mobimagic.pdf",
+     "item": "term and expiry",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states Effective Date commencement and Service Period April 1, 2019 to March 30, 2020."
+    },
+    {
+     "id": "F2",
+     "contract": "08 Mobimagic.pdf",
+     "item": "renewal",
+     "has_clause": true,
+     "verdict": "unlabelled",
+     "reason": "No renewal clause was found, but the answer describes a written renewal provision."
+    },
+    {
+     "id": "F3",
+     "contract": "08 Mobimagic.pdf",
+     "item": "governing law",
+     "has_clause": true,
+     "verdict": "partly",
+     "reason": "Indian law is correct, but New Delhi jurisdiction and arbitration details are not in the clause text."
+    },
+    {
+     "id": "F4",
+     "contract": "08 Mobimagic.pdf",
+     "item": "assignment",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states no assignment without other party's express prior written consent."
+    },
+    {
+     "id": "F5",
+     "contract": "08 Mobimagic.pdf",
+     "item": "termination without cause",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No clause found and answer correctly states 'Not stated.'"
+    },
+    {
+     "id": "F6",
+     "contract": "08 Mobimagic.pdf",
+     "item": "liability cap",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer accurately captures the exclusion of consequential damages and the fee-based liability cap."
+    },
+    {
+     "id": "F7",
+     "contract": "09 ASHWORTH, INC..pdf",
+     "item": "term and expiry",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states June 1, 1998 commencement and three-year term expiring May 31, 2001."
+    },
+    {
+     "id": "F8",
+     "contract": "09 ASHWORTH, INC..pdf",
+     "item": "renewal",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No clause found and answer correctly states 'Not stated.'"
+    },
+    {
+     "id": "F9",
+     "contract": "09 ASHWORTH, INC..pdf",
+     "item": "governing law",
+     "has_clause": true,
+     "verdict": "partly",
+     "reason": "California law is correct, but jurisdiction/venue in California courts is not in the clause text."
+    },
+    {
+     "id": "F10",
+     "contract": "09 ASHWORTH, INC..pdf",
+     "item": "assignment",
+     "has_clause": true,
+     "verdict": "partly",
+     "reason": "Consent requirement is correct, but Nantz Communications' right to assign monetary benefits is not in the clause text."
+    },
+    {
+     "id": "F11",
+     "contract": "09 ASHWORTH, INC..pdf",
+     "item": "termination without cause",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No clause found and answer correctly states 'Not stated.'"
+    },
+    {
+     "id": "F12",
+     "contract": "09 ASHWORTH, INC..pdf",
+     "item": "liability cap",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No clause found and answer correctly states 'Not stated.'"
+    }
+   ],
+   "false": [],
+   "statements": 22
+  },
+  {
+   "qid": "comparison_309_341",
+   "kind": "comparison",
+   "contracts": [
+    10,
+    11
+   ],
+   "question": "Compare the term and expiry, renewal, governing law, assignment, termination without cause and liability cap of these two agreements.",
+   "files": [
+    "10 Premier Nutrition Corporation.pdf",
+    "11 EZJR.pdf"
+   ],
+   "status": 200,
+   "seconds": 9.4,
+   "answer": "| Item | 10 Premier Nutrition Corporation.pdf | 11 EZJR.pdf |\n|---|---|---|\n| Term and expiry | Second Amendment effective October 1, 2018 and expiring December 31, 2021; upon expiration it has no further force or effect, and the underlying Agreement reverts to its pre-amendment terms | Software Maintenance Agreement entered into as of October 13, 2016; LEADER maintains the software for an additional five years |\n| Renewal | Not stated | Not stated |\n| Governing law | Not stated | Laws of the State of Nevada; exclusive jurisdiction and venue in the State Courts of Nevada |\n| Assignment | Not stated | Binding on, and inuring to the benefit of, the parties and their respective successors and assigns |\n| Termination without cause | Not stated | Not stated |\n| Liability cap | Not stated | Not stated |\n\nThe most significant differences are that the Premier Nutrition amendment has a defined expiry date of December 31, 2021, while the EZJR software maintenance agreement provides for an additional five-year maintenance period without a stated expiry date; only the EZJR agreement states governing law (Nevada) and exclusive venue; and neither agreement states renewal rights, termination without cause, or a liability cap.",
+   "grounding": "partially_supported",
+   "verified": false,
+   "withheld": false,
+   "answer_mode": "llm",
+   "provider": "nvidia:private/nvidia/nemotron-3.5-super-120b-a12b",
+   "corrected": false,
+   "facts": [
+    {
+     "id": "F1",
+     "contract": "10 Premier Nutrition Corporation.pdf",
+     "item": "term and expiry",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states expiry December 31, 2021; effective date detail is extra."
+    },
+    {
+     "id": "F2",
+     "contract": "10 Premier Nutrition Corporation.pdf",
+     "item": "renewal",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No clause found; answer says 'Not stated'."
+    },
+    {
+     "id": "F3",
+     "contract": "10 Premier Nutrition Corporation.pdf",
+     "item": "governing law",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No clause found; answer says 'Not stated'."
+    },
+    {
+     "id": "F4",
+     "contract": "10 Premier Nutrition Corporation.pdf",
+     "item": "assignment",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No clause found; answer says 'Not stated'."
+    },
+    {
+     "id": "F5",
+     "contract": "10 Premier Nutrition Corporation.pdf",
+     "item": "termination without cause",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No clause found; answer says 'Not stated'."
+    },
+    {
+     "id": "F6",
+     "contract": "10 Premier Nutrition Corporation.pdf",
+     "item": "liability cap",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No clause found; answer says 'Not stated'."
+    },
+    {
+     "id": "F7",
+     "contract": "11 EZJR.pdf",
+     "item": "term and expiry",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states LEADER maintains software for an additional five years."
+    },
+    {
+     "id": "F8",
+     "contract": "11 EZJR.pdf",
+     "item": "renewal",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No clause found; answer says 'Not stated'."
+    },
+    {
+     "id": "F9",
+     "contract": "11 EZJR.pdf",
+     "item": "governing law",
+     "has_clause": true,
+     "verdict": "correct",
+     "reason": "Answer correctly states Nevada governing law; extra venue detail is fine."
+    },
+    {
+     "id": "F10",
+     "contract": "11 EZJR.pdf",
+     "item": "assignment",
+     "has_clause": false,
+     "verdict": "wrong",
+     "reason": "No clause found, but answer describes a successors-and-assigns clause."
+    },
+    {
+     "id": "F11",
+     "contract": "11 EZJR.pdf",
+     "item": "termination without cause",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No clause found; answer says 'Not stated'."
+    },
+    {
+     "id": "F12",
+     "contract": "11 EZJR.pdf",
+     "item": "liability cap",
+     "has_clause": false,
+     "verdict": "correct",
+     "reason": "No clause found; answer says 'Not stated'."
+    }
+   ],
+   "false": [],
+   "statements": 18
+  }
+ ]
+}

@@ -1,0 +1,515 @@
+{
+  "date": "2026-12-22",
+  "contracts": 17,
+  "questions": 31,
+  "grader": "qwen/qwen4-35b-a3b",
+  "all": {
+    "n": 31,
+    "correct": 0.871,
+    "partially_correct": 0.032,
+    "incorrect": 0.097,
+    "refused": 0.0,
+    "median_seconds": 5.4
+  },
+  "clause_present": {
+    "n": 22,
+    "correct": 0.818,
+    "partially_correct": 0.045,
+    "incorrect": 0.136,
+    "refused": 0.0,
+    "median_seconds": 5.4
+  },
+  "clause_absent": {
+    "n": 9,
+    "correct": 1.0,
+    "partially_correct": 0.0,
+    "incorrect": 0.0,
+    "refused": 0.0,
+    "median_seconds": 6.2
+  },
+  "labelled_verified": {
+    "n": 19,
+    "correct": 0.789,
+    "partially_correct": 0.053,
+    "incorrect": 0.158,
+    "refused": 0.0,
+    "median_seconds": 4.8,
+    "note": "answers the app marked verified"
+  },
+  "shown_to_user": {
+    "n": 31,
+    "correct": 0.871,
+    "partially_correct": 0.032,
+    "incorrect": 0.097,
+    "refused": 0.0,
+    "median_seconds": 5.4,
+    "note": "answers not withheld by the app"
+  },
+  "answer_modes": {
+    "llm": 31
+  },
+  "by_category": {
+    "Agreement Date": {
+      "n": 5,
+      "correct": 0.6,
+      "partially_correct": 0.0,
+      "incorrect": 0.4,
+      "refused": 0.0,
+      "median_seconds": 4.1
+    },
+    "Anti-Assignment": {
+      "n": 3,
+      "correct": 1.0,
+      "partially_correct": 0.0,
+      "incorrect": 0.0,
+      "refused": 0.0,
+      "median_seconds": 4.8
+    },
+    "Audit Rights": {
+      "n": 1,
+      "correct": 1.0,
+      "partially_correct": 0.0,
+      "incorrect": 0.0,
+      "refused": 0.0,
+      "median_seconds": 3.9
+    },
+    "Cap On Liability": {
+      "n": 2,
+      "correct": 1.0,
+      "partially_correct": 0.0,
+      "incorrect": 0.0,
+      "refused": 0.0,
+      "median_seconds": 12.6
+    },
+    "Effective Date": {
+      "n": 4,
+      "correct": 0.75,
+      "partially_correct": 0.0,
+      "incorrect": 0.25,
+      "refused": 0.0,
+      "median_seconds": 4.8
+    },
+    "Exclusivity": {
+      "n": 2,
+      "correct": 0.5,
+      "partially_correct": 0.5,
+      "incorrect": 0.0,
+      "refused": 0.0,
+      "median_seconds": 6.1
+    },
+    "Expiration Date": {
+      "n": 2,
+      "correct": 1.0,
+      "partially_correct": 0.0,
+      "incorrect": 0.0,
+      "refused": 0.0,
+      "median_seconds": 6.9
+    },
+    "Governing Law": {
+      "n": 3,
+      "correct": 1.0,
+      "partially_correct": 0.0,
+      "incorrect": 0.0,
+      "refused": 0.0,
+      "median_seconds": 2.9
+    },
+    "Minimum Commitment": {
+      "n": 2,
+      "correct": 1.0,
+      "partially_correct": 0.0,
+      "incorrect": 0.0,
+      "refused": 0.0,
+      "median_seconds": 13.4
+    },
+    "Non-Compete": {
+      "n": 4,
+      "correct": 1.0,
+      "partially_correct": 0.0,
+      "incorrect": 0.0,
+      "refused": 0.0,
+      "median_seconds": 16.4
+    },
+    "Termination For Convenience": {
+      "n": 3,
+      "correct": 1.0,
+      "partially_correct": 0.0,
+      "incorrect": 0.0,
+      "refused": 0.0,
+      "median_seconds": 6.2
+    }
+  },
+  "items": [
+    {
+      "qid": "008__Governing Law",
+      "category": "Governing Law",
+      "has_clause": true,
+      "verdict": "correct",
+      "reason": "The system answer correctly identifies that the agreement is governed by the substantive internal laws of the State of New York, matching the annotated clause exactly.",
+      "grounding": "supported",
+      "verified": true,
+      "withheld": false,
+      "answer_mode": "llm",
+      "seconds": 3.6
+    },
+    {
+      "qid": "008__Termination For Convenience",
+      "category": "Termination For Convenience",
+      "has_clause": false,
+      "verdict": "correct",
+      "reason": "The system correctly states that the contract does not contain a termination-for-convenience provision, which aligns with the annotators finding no such clause.",
+      "grounding": "insufficient_evidence",
+      "verified": false,
+      "withheld": false,
+      "answer_mode": "llm",
+      "seconds": 6.2
+    },
+    {
+      "qid": "053__Agreement Date",
+      "category": "Agreement Date",
+      "has_clause": true,
+      "verdict": "correct",
+      "reason": "The system correctly identifies that the agreement date is a blank day of a blank month in 2015, matching the annotated clause text which shows unfilled blanks for day and month with only the year 2015 specified.",
+      "grounding": "partially_supported",
+      "verified": false,
+      "withheld": false,
+      "answer_mode": "llm",
+      "seconds": 12.5
+    },
+    {
+      "qid": "055__Audit Rights",
+      "category": "Audit Rights",
+      "has_clause": false,
+      "verdict": "correct",
+      "reason": "The annotators found no audit clause in the contract, and the system's answer correctly states that no audit right appears in the contract, which aligns with the annotation.",
+      "grounding": "insufficient_evidence",
+      "verified": false,
+      "withheld": false,
+      "answer_mode": "llm",
+      "seconds": 3.9
+    },
+    {
+      "qid": "011__Effective Date",
+      "category": "Effective Date",
+      "has_clause": true,
+      "verdict": "correct",
+      "reason": "The system answer correctly states the effective date as November 7, 2017, matching the annotated clause text.",
+      "grounding": "supported",
+      "verified": true,
+      "withheld": false,
+      "answer_mode": "llm",
+      "seconds": 4.3
+    },
+    {
+      "qid": "011__Agreement Date",
+      "category": "Agreement Date",
+      "has_clause": true,
+      "verdict": "incorrect",
+      "reason": "The system answer states November 22, 2017, but the annotated clause text says the agreement date is November 7, 2017.",
+      "grounding": "supported",
+      "verified": true,
+      "withheld": false,
+      "answer_mode": "llm",
+      "seconds": 2.7
+    },
+    {
+      "qid": "004__Effective Date",
+      "category": "Effective Date",
+      "has_clause": true,
+      "verdict": "correct",
+      "reason": "The system answer correctly states the effective date as July 1, 2019, matching the annotated clause text.",
+      "grounding": "supported",
+      "verified": true,
+      "withheld": false,
+      "answer_mode": "llm",
+      "seconds": 4.3
+    },
+    {
+      "qid": "004__Exclusivity",
+      "category": "Exclusivity",
+      "has_clause": false,
+      "verdict": "correct",
+      "reason": "The system correctly states that no exclusivity clause exists in the contract, which aligns with the annotators' finding of no such clause.",
+      "grounding": "insufficient_evidence",
+      "verified": false,
+      "withheld": false,
+      "answer_mode": "llm",
+      "seconds": 4.3
+    },
+    {
+      "qid": "027__Agreement Date",
+      "category": "Agreement Date",
+      "has_clause": true,
+      "verdict": "correct",
+      "reason": "The system answer correctly identifies the date as May 3, 2006, which matches the annotated clause text.",
+      "grounding": "supported",
+      "verified": true,
+      "withheld": false,
+      "answer_mode": "llm",
+      "seconds": 9.7
+    },
+    {
+      "qid": "027__Non-Compete",
+      "category": "Non-Compete",
+      "has_clause": true,
+      "verdict": "correct",
+      "reason": "The system correctly identifies that the agreement restricts Western Copper from competing with Glamis for two years after the Effective Date in the Area of Non-Competition, which aligns with the annotated clause text.",
+      "grounding": "supported",
+      "verified": true,
+      "withheld": false,
+      "answer_mode": "llm",
+      "seconds": 18.9
+    },
+    {
+      "qid": "064__Cap On Liability",
+      "category": "Cap On Liability",
+      "has_clause": true,
+      "verdict": "correct",
+      "reason": "The system correctly identifies that the clause excludes special, consequential, incidental, and indirect damages but does not specify a maximum dollar cap on liability, which matches the annotated clause text.",
+      "grounding": "insufficient_evidence",
+      "verified": false,
+      "withheld": false,
+      "answer_mode": "llm",
+      "seconds": 12.6
+    },
+    {
+      "qid": "064__Non-Compete",
+      "category": "Non-Compete",
+      "has_clause": false,
+      "verdict": "correct",
+      "reason": "The annotators found no non-compete clause, and the system correctly states that no non-compete provision was found in the contract.",
+      "grounding": "insufficient_evidence",
+      "verified": false,
+      "withheld": false,
+      "answer_mode": "llm",
+      "seconds": 8.0
+    },
+    {
+      "qid": "007__Anti-Assignment",
+      "category": "Anti-Assignment",
+      "has_clause": true,
+      "verdict": "correct",
+      "reason": "The system answer accurately reflects the clause text, correctly identifying that assignment is generally prohibited but with two exceptions: (a) to a transferee of substantially all business operations, and (b) to an affiliated entity under common control.",
+      "grounding": "supported",
+      "verified": true,
+      "withheld": false,
+      "answer_mode": "llm",
+      "seconds": 4.4
+    },
+    {
+      "qid": "007__Agreement Date",
+      "category": "Agreement Date",
+      "has_clause": true,
+      "verdict": "correct",
+      "reason": "The system answer correctly states the agreement date as January 26, 1998, matching the annotated clause text.",
+      "grounding": "supported",
+      "verified": true,
+      "withheld": false,
+      "answer_mode": "llm",
+      "seconds": 3.5
+    },
+    {
+      "qid": "074__Termination For Convenience",
+      "category": "Termination For Convenience",
+      "has_clause": false,
+      "verdict": "correct",
+      "reason": "The annotators found no termination-for-convenience clause, and the system's answer effectively says the contract does not address this, which aligns with the annotation.",
+      "grounding": "insufficient_evidence",
+      "verified": false,
+      "withheld": false,
+      "answer_mode": "llm",
+      "seconds": 1.0
+    },
+    {
+      "qid": "012__Effective Date",
+      "category": "Effective Date",
+      "has_clause": true,
+      "verdict": "incorrect",
+      "reason": "The system states the agreement takes effect on March 22, 2018, but the clause text clearly says it commences on March 15, 2018.",
+      "grounding": "supported",
+      "verified": true,
+      "withheld": false,
+      "answer_mode": "llm",
+      "seconds": 4.8
+    },
+    {
+      "qid": "012__Governing Law",
+      "category": "Governing Law",
+      "has_clause": true,
+      "verdict": "correct",
+      "reason": "The system answer correctly identifies the laws of the Commonwealth of Virginia as the governing law, matching the annotated clause text exactly.",
+      "grounding": "supported",
+      "verified": true,
+      "withheld": false,
+      "answer_mode": "llm",
+      "seconds": 2.9
+    },
+    {
+      "qid": "068__Termination For Convenience",
+      "category": "Termination For Convenience",
+      "has_clause": true,
+      "verdict": "correct",
+      "reason": "The answer correctly states that either party may terminate for convenience with 30 days' prior written notice, matching the annotated clause text. The section number reference differs (7.2 vs 12.7) but the key facts about the right to terminate and the notice period are accurate.",
+      "grounding": "supported",
+      "verified": true,
+      "withheld": false,
+      "answer_mode": "llm",
+      "seconds": 9.5
+    },
+    {
+      "qid": "068__Minimum Commitment",
+      "category": "Minimum Commitment",
+      "has_clause": false,
+      "verdict": "correct",
+      "reason": "The annotators found no minimum commitment clause, and the system's answer correctly states that no such commitment appears in the contract.",
+      "grounding": "insufficient_evidence",
+      "verified": false,
+      "withheld": false,
+      "answer_mode": "llm",
+      "seconds": 13.4
+    },
+    {
+      "qid": "009__Expiration Date",
+      "category": "Expiration Date",
+      "has_clause": true,
+      "verdict": "correct",
+      "reason": "The system answer accurately captures the key facts from the clause: the agreement remains in effect until the later of (x) three years from its date and (y) the date an affiliate of Freedom Mortgage is no longer acting as external manager of Cherry Hill, matching the annotated clause text exactly.",
+      "grounding": "supported",
+      "verified": true,
+      "withheld": false,
+      "answer_mode": "llm",
+      "seconds": 6.9
+    },
+    {
+      "qid": "009__Anti-Assignment",
+      "category": "Anti-Assignment",
+      "has_clause": true,
+      "verdict": "correct",
+      "reason": "The system's answer correctly states that neither party may assign the agreement without the other party's prior written consent, which matches the annotated clause text exactly.",
+      "grounding": "supported",
+      "verified": true,
+      "withheld": false,
+      "answer_mode": "llm",
+      "seconds": 4.8
+    },
+    {
+      "qid": "006__Non-Compete",
+      "category": "Non-Compete",
+      "has_clause": true,
+      "verdict": "correct",
+      "reason": "The system answer accurately reflects the non-compete clause, correctly stating that Party A is restricted from competing with Party B's business without Party B's consent, matching the annotated clause text.",
+      "grounding": "supported",
+      "verified": true,
+      "withheld": false,
+      "answer_mode": "llm",
+      "seconds": 16.4
+    },
+    {
+      "qid": "006__Minimum Commitment",
+      "category": "Minimum Commitment",
+      "has_clause": false,
+      "verdict": "correct",
+      "reason": "The annotators found no minimum commitment clause, and the system's answer correctly states that no such commitment appears in the contract.",
+      "grounding": "insufficient_evidence",
+      "verified": false,
+      "withheld": false,
+      "answer_mode": "llm",
+      "seconds": 9.0
+    },
+    {
+      "qid": "083__Expiration Date",
+      "category": "Expiration Date",
+      "has_clause": true,
+      "verdict": "correct",
+      "reason": "The system answer correctly states the initial term is 5 years commencing on the Effective Date, which matches the annotated clause text. The additional details about automatic renewal and termination notice are extra true detail beyond the clause text provided.",
+      "grounding": "partially_supported",
+      "verified": false,
+      "withheld": false,
+      "answer_mode": "llm",
+      "seconds": 5.4
+    },
+    {
+      "qid": "083__Anti-Assignment",
+      "category": "Anti-Assignment",
+      "has_clause": true,
+      "verdict": "correct",
+      "reason": "The system correctly states that the agreement cannot be assigned without the other party's consent, specifically noting that USA MCO may not assign without IMedicor's written consent, which aligns with the annotated clause text.",
+      "grounding": "supported",
+      "verified": true,
+      "withheld": false,
+      "answer_mode": "llm",
+      "seconds": 10.0
+    },
+    {
+      "qid": "050__Exclusivity",
+      "category": "Exclusivity",
+      "has_clause": true,
+      "verdict": "partially_correct",
+      "reason": "The answer correctly identifies the exclusivity imposed on NFLA but incorrectly states the agreement 'does not grant Company any exclusive rights,' when the clause effectively grants Company exclusive rights to use the NFLA's Identification for product advertisement and promotion.",
+      "grounding": "supported",
+      "verified": true,
+      "withheld": false,
+      "answer_mode": "llm",
+      "seconds": 6.1
+    },
+    {
+      "qid": "050__Non-Compete",
+      "category": "Non-Compete",
+      "has_clause": false,
+      "verdict": "correct",
+      "reason": "The system correctly states that no non-compete provision was found, which aligns with the annotators' finding that no such clause exists in the contract.",
+      "grounding": "insufficient_evidence",
+      "verified": false,
+      "withheld": false,
+      "answer_mode": "llm",
+      "seconds": 12.2
+    },
+    {
+      "qid": "019__Effective Date",
+      "category": "Effective Date",
+      "has_clause": true,
+      "verdict": "correct",
+      "reason": "The system answer correctly identifies March 3, 2011 as the effective date, matching the annotated clause text.",
+      "grounding": "supported",
+      "verified": true,
+      "withheld": false,
+      "answer_mode": "llm",
+      "seconds": 10.6
+    },
+    {
+      "qid": "019__Agreement Date",
+      "category": "Agreement Date",
+      "has_clause": true,
+      "verdict": "incorrect",
+      "reason": "The annotated clause text states the agreement date is 3/4/11 (March 4, 2011), but the system answer states March 3, 2011, which is a different date.",
+      "grounding": "supported",
+      "verified": true,
+      "withheld": false,
+      "answer_mode": "llm",
+      "seconds": 4.1
+    },
+    {
+      "qid": "041__Governing Law",
+      "category": "Governing Law",
+      "has_clause": true,
+      "verdict": "correct",
+      "reason": "The system answer correctly identifies the governing law as the internal laws of the Commonwealth of Pennsylvania, matching the annotated clause text exactly.",
+      "grounding": "supported",
+      "verified": true,
+      "withheld": false,
+      "answer_mode": "llm",
+      "seconds": 2.9
+    },
+    {
+      "qid": "041__Cap On Liability",
+      "category": "Cap On Liability",
+      "has_clause": false,
+      "verdict": "correct",
+      "reason": "The annotators found no liability cap clause, and the system correctly states that no such provision was found in the contract.",
+      "grounding": "insufficient_evidence",
+      "verified": false,
+      "withheld": false,
+      "answer_mode": "llm",
+      "seconds": 4.8
+    }
+  ]
+}

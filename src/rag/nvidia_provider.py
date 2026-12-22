@@ -30,9 +30,9 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
-from src.rag import resilience
+from src.rag import draft, resilience
 from src.rag.generator import BaseLLMProvider, LLMUnavailableError
 
 logger = logging.getLogger("contractlens.nvidia")
@@ -196,6 +196,55 @@ class NvidiaNIMProvider(BaseLLMProvider):
                     raise TimeoutError("the reply took too long")
             return json.loads(b"".join(parts).decode("utf-8"))
 
+    def _post_stream(self, payload: Dict[str, Any], timeout: float, writer: Any) -> Dict[str, Any]:
+        """The same request with the reply arriving piece by piece; returns the same body.
+
+        `timeout` limits the wait for the first words. Once text is arriving the model is
+        not stalled, so the reply may take the provider's full time limit."""
+        req = urllib.request.Request(
+            self.ENDPOINT_URL,
+            data=json.dumps({**payload, "stream": True, "stream_options": {"include_usage": True}}).encode("utf-8"),
+            headers={"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json",
+                     "Accept": "text/event-stream"},
+            method="POST",
+        )
+        start = time.monotonic()
+        end = start + timeout
+        parts: List[str] = []
+        body: Dict[str, Any] = {}
+        finish = None
+        finished = False
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            for line in resp:
+                if resilience.cancelled():
+                    raise resilience.DeadlineExceeded("the visitor stopped the question")
+                if time.monotonic() > end:
+                    raise TimeoutError("the reply took too long")
+                line = line.decode("utf-8", errors="replace").strip()
+                if not line.startswith("data:"):
+                    continue
+                data = line[5:].strip()
+                if data == "[DONE]":
+                    finished = True
+                    break
+                event = json.loads(data)
+                if event.get("error"):
+                    raise RuntimeError(f"stream error: {str(event['error'])[:200]}")
+                body["model"] = event.get("model") or body.get("model")
+                body["usage"] = event.get("usage") or body.get("usage")
+                choice = (event.get("choices") or [{}])[0]
+                finish = choice.get("finish_reason") or finish
+                piece = (choice.get("delta") or {}).get("content")
+                if piece:
+                    if not parts:
+                        end = max(end, start + resilience.call_timeout(self.timeout_seconds))
+                    parts.append(piece)
+                    writer.feed(piece)
+        if not (finished or finish):
+            raise ConnectionError("the reply stopped before it was complete")
+        body["choices"] = [{"message": {"content": "".join(parts)}, "finish_reason": finish}]
+        return body
+
     def generate(self, system_prompt: str, user_prompt: str, purpose: str = "answer",
                  thinking: Optional[bool] = None, max_seconds: Optional[float] = None) -> str:
         """One chat completion, returned as text.
@@ -247,7 +296,8 @@ class NvidiaNIMProvider(BaseLLMProvider):
             t0 = time.perf_counter()
             retry_after: Optional[float] = None
             try:
-                body = self._post(payload, timeout=timeout)
+                writer = draft.writer() if purpose == "answer" else None
+                body = self._post_stream(payload, timeout, writer) if writer else self._post(payload, timeout=timeout)
                 self.breaker.record_success()
                 elapsed = time.perf_counter() - t0
                 usage = body.get("usage") or {}
@@ -302,6 +352,11 @@ class NvidiaNIMProvider(BaseLLMProvider):
                     break  # a request problem (bad key, bad input): retrying will not help
                 self.breaker.record_failure()
                 retry_after = resilience.parse_retry_after(he.headers.get("Retry-After") if he.headers else None)
+            except resilience.DeadlineExceeded as ex:  # stopped by the visitor, or no time left
+                self.breaker.release_trial()  # says nothing about the service
+                if m:
+                    m.record_llm_call(purpose, self.model_name, "skipped", time.perf_counter() - t0, error=str(ex))
+                raise LLMUnavailableError(str(ex)) from ex
             except Exception as ex:  # timeouts, connection resets
                 elapsed = time.perf_counter() - t0
                 last_error = f"{type(ex).__name__}: {ex}"

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion, useReducedMotion } from 'motion/react';
 
-import { createSseParser } from './services/sse';
+import { applyDraft, createSseParser } from './services/sse';
 import { API_BASE, apiFetch, errorText, setApiKey, setKeyRequester } from './config/api';
 import { EASE } from './lib/ui';
 import ErrorBoundary from './components/common/ErrorBoundary';
@@ -301,7 +301,7 @@ export default function App() {
       const updated = [...prev];
       const last = updated[updated.length - 1];
       if (last && last.role === 'agent') {
-        updated[updated.length - 1] = { ...last, content: message, citations: [], grounding_status: 'ERROR', pending: false };
+        updated[updated.length - 1] = { ...last, content: message, citations: [], grounding_status: 'ERROR', pending: false, draft: null };
       }
       return updated;
     });
@@ -392,6 +392,7 @@ export default function App() {
       const decoder = new TextDecoder();
       const parser = createSseParser();
       let fullAnswer = '';
+      let draft = '';
       let finished = false;
 
       while (true) {
@@ -408,8 +409,13 @@ export default function App() {
           if (!dataObj) continue;
           if (eventType === 'status') {
             if (dataObj.step) setAgentActivityState(dataObj.step);
+            if (dataObj.step === 'verifying') patchLastBubble({ draft: 'checking' });
           } else if (eventType === 'trace') {
             if (dataObj.label) setAgentActivityState(dataObj.label);
+          } else if (eventType === 'draft') {
+            // Shown while it is written and labelled as unchecked; `complete` replaces it.
+            draft = applyDraft(draft, dataObj);
+            patchLastBubble({ content: draft, draft: 'writing' });
           } else if (eventType === 'token') {
             fullAnswer += dataObj.token;
             patchLastBubble({ content: fullAnswer });
@@ -424,6 +430,7 @@ export default function App() {
               trace: dataObj.trace,
               resolved_query: dataObj.metadata?.resolved_query || null,
               pending: false,
+              draft: null,
             });
             setAnnouncement(`Answer ready. ${(dataObj.answer || fullAnswer).replace(/[*#|>`_-]+/g, ' ').replace(/\s+/g, ' ').slice(0, 300)}`);
             // A question about what changed also gets the before/after card, for the
