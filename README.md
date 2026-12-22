@@ -30,9 +30,10 @@ Somewhere in a long contract is the one sentence that can cost you. **ContractLe
 
 ## See it work
 
-<p align="center">
-  <img src="docs/assets/demo.webp" width="100%" alt="Someone types: Can we leave this deal early? How much notice do we have to give? The answer appears as a draft, is checked, and the source clause opens beside it.">
-</p>
+
+https://github.com/user-attachments/assets/2797dab1-296b-4e52-83b3-d30b3a907e59
+
+
 <p align="center"><sub>Real time, not sped up. The first words appear in about a second, and the checked answer about 3 seconds after asking.<br>The contract is a 1998 agreement between CNET and Cyberian Outpost.</sub></p>
 
 ## What you can do
