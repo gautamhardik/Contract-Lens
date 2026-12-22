@@ -69,3 +69,7 @@ __MACOSX/
 
 # Third-party evaluation datasets (downloaded, not committed)
 Data/external/
+
+# Vercel project link and its pulled settings
+.vercel
+.env.local
