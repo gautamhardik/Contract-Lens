@@ -1,5 +1,12 @@
 # Chronicle archive — session log entries moved out of §13 (verbatim)
 
+### S-2026-12-22i — Brand animation (branch `ui-redesign`)
+- **Intent:** user chose a combined lens sweep and focus pull, with a handle on the lens and no iris, ending as the logo.
+- **Files:** `+` `frontend/src/components/common/Brand.jsx` (`BrandMark`, `Wordmark`, `BrandIntro`); `~` `Landing.jsx`, `LensScene.jsx` (3D handle, left out on phones), `Rail.jsx`, `ChatView.jsx`, `base.css`, `landing.css`, `workspace.css`, `public/favicon.svg`.
+- **Behaviour:** full-screen opening of about 4 s once per page load, skipped by a click or key, closes by itself after 7 s at most; the header name replays on hover; no motion with reduced-motion set. No new library.
+- **Logo size:** at the user's request the landing header name is 1.8rem (was 1.2rem) with a larger lens; 1.5rem on tablets, 1.08rem on phones.
+- **Checked in the browser:** opening, header, 3D handle in dark and light, sidebar and chat icon, no replay when returning from the workspace, 375 px layout. vitest 16 passed, lint 0 errors, build OK. No component tests for the animation.
+
 ### S-2026-12-22h — Audit findings fixed (branch `ui-redesign`, committed and pushed at the user's request)
 - **Intent:** user: "Fix them all".
 - **Amendments** (`src/temporal/amendment_engine.py`): before = the whole numbered section, after = the new wording up to the next instruction (was only the instruction line; Section 3 showed Section 6).

@@ -1,6 +1,6 @@
 # Project Chronicle — ContractLens
 
-> **Last updated:** 2026-12-23 · **Status:** IN-PROGRESS (everything merged to `main` 2026-12-23; not deployed) · **Headline result:** 642 backend tests pass, 17 frontend tests; chat answers on CUAD contracts 76–87 % correct when first asked, 94 % (119/127) after later fixes (§6 E-04 to E-10; known questions, not a fresh test), median answer 3.6 s; extraction governing law P 0.97 / R 0.82 (§6 E-01); independent audit verdict "production-grade for a portfolio" after fixes; findings in [`docs/internal/AUDIT_FINDINGS.md`](internal/AUDIT_FINDINGS.md)
+> **Last updated:** 2026-12-23 · **Status:** IN-PROGRESS (everything merged to `main` 2026-12-23; Vercel deployment started, database pending) · **Headline result:** 642 backend tests pass, 17 frontend tests; chat answers on CUAD contracts 76–87 % correct when first asked, 94 % (119/127) after later fixes (§6 E-04 to E-10; known questions, not a fresh test), median answer 3.6 s; extraction governing law P 0.97 / R 0.82 (§6 E-01); independent audit verdict "production-grade for a portfolio" after fixes; findings in [`docs/internal/AUDIT_FINDINGS.md`](internal/AUDIT_FINDINGS.md)
 > **Full history:** [`docs/chronicle_archive/`](chronicle_archive/)
 
 **How to read this file.** Sections 0–2 tell you where things stand right now. Sections 3–7 describe the system, its inputs, outputs and results. Sections 8–11 are the lessons. Section 13 is the session log.
@@ -32,7 +32,7 @@
 | Constraints | Free services only, non-commercial portfolio (owner, 2026-12-18): Vercel Hobby, Neon free, Vercel Blob, NVIDIA free API, OCR.space free key. The corpus lives on local disk, or in Postgres + Blob when `DATABASE_URL` is set; each process holds an in-memory index snapshot. NVIDIA is optional (offline extractive mode without it). |
 
 ## 2. Current State & Next Steps
-**Live / pending:** all work up to 2026-12-23 is on `main` (merged from `ui-redesign`, which included `phase-a-safety`). Nothing is deployed. Local dev servers (API :8000, web :5173) are running at the user's request. All local issues listed on 2026-12-22 were worked through (S-2026-12-22f); the launch video is made (S-2026-12-22l); next are the app upgrades listed below.
+**Live / pending:** all work up to 2026-12-23 is on `main` (merged from `ui-redesign`, which included `phase-a-safety`). Deployed to https://contract-lens-gamma.vercel.app without a database or keys yet (S-2026-12-23c), so it shows no contracts. Local dev servers (API :8000, web :5173) are running at the user's request. All local issues listed on 2026-12-22 were worked through (S-2026-12-22f); the launch video is made (S-2026-12-22l); next are the app upgrades listed below.
 **Prioritised queue:**
 1. Done 2026-12-23: `ui-redesign` merged into `main` by fast-forward (90a1422 to dee768d, CI green); it included all of PR #1.
 2. **[P0]** Deploy on Vercel per `docs/DEPLOY_VERCEL.md` (user creates accounts and keys, runs `scripts/seed_database.py`). Measured: function dependencies 366 MB (< 500 MB). Not measured: Vercel build, cold start on Neon, Neon/Blob free limits [UNVERIFIED].
@@ -147,6 +147,14 @@ cd frontend && npm ci && npm run build && npm run lint
 ```
 
 ## 13. Session Log (newest first)
+### S-2026-12-23c — First Vercel deployment, database pending (branch `main`)
+- **Intent:** user asked to deploy the complete app on Vercel's free plan.
+- **Created on Vercel:** project `contract-lens` (team `hahardik`, Node 24.x, production branch `main`, connected to the GitHub repo so pushes deploy by themselves); private Blob store `contract-lens-pdfs` (iad1), connected to production; variables `CONTRACTLENS_ENV`, `CONTRACTLENS_ANON_ROLE=viewer`, `CONTRACTLENS_MAX_UPLOAD_MB=4`, `VITE_MAX_UPLOAD_MB=4`.
+- **Result (Vercel build log):** first build ready in 23 s; function 44 MB packed, 300 MB before Vercel's own reduction (limit 500 MB). https://contract-lens-gamma.vercel.app answers 200; `/api/health` says `loading` with 0 documents, because there is no database yet.
+- **Problems:** `vercel deploy` from this computer failed while uploading 67 MB ("fetch failed"), so builds come from GitHub. The first GitHub build, of `ui-redesign`, was made the production version. The CLI added `.env*` to `.gitignore`; narrowed to `.vercel` and `.env.local`.
+- **Waiting for the user:** accept Neon's terms in the browser (the CLI refuses to do it), then add `CONTRACTLENS_API_KEYS`, `NVIDIA_API_KEY` and `OPENROUTER_API_KEY`.
+- **Next:** `vercel integration add neon --name contract-lens-db --plan free_v3 -m region=iad1 -m auth=false -e production --no-env-pull`; load the contracts with `scripts/seed_database.py`; redeploy; test the live site.
+
 ### S-2026-12-23b — Everything committed; new README (branch `ui-redesign`)
 - **Intent:** user asked to commit and push all work and to make the README visually strong.
 - **Commits:** the work of S-2026-12-22m to S-2026-12-23a with its result files (added with `git add -f`), then the README and its assets.
@@ -246,14 +254,7 @@ cd frontend && npm ci && npm run build && npm run lint
 - **Results (console output):** upload 0.6–2.9 s; 12 questions on the CNET contract answered in 2–26 s, read against the contract text without finding a wrong answer; removal returns the workspace to 0 contracts.
 - **Problems found (fixed in S-2026-12-22k):** on the iMedicor – USA MCO contract (CUAD, not used in the demo) "Who are the parties and when was this agreement signed?" was declined although the parties are stated, and the comparison table said governing law "Not stated" (text: "internal laws State of New York"). For CNET, the "signed" question gives the parties but not the agreement date (January 26, 1998).
 
-### S-2026-12-22i — Brand animation (branch `ui-redesign`)
-- **Intent:** user chose a combined lens sweep and focus pull, with a handle on the lens and no iris, ending as the logo.
-- **Files:** `+` `frontend/src/components/common/Brand.jsx` (`BrandMark`, `Wordmark`, `BrandIntro`); `~` `Landing.jsx`, `LensScene.jsx` (3D handle, left out on phones), `Rail.jsx`, `ChatView.jsx`, `base.css`, `landing.css`, `workspace.css`, `public/favicon.svg`.
-- **Behaviour:** full-screen opening of about 4 s once per page load, skipped by a click or key, closes by itself after 7 s at most; the header name replays on hover; no motion with reduced-motion set. No new library.
-- **Logo size:** at the user's request the landing header name is 1.8rem (was 1.2rem) with a larger lens; 1.5rem on tablets, 1.08rem on phones.
-- **Checked in the browser:** opening, header, 3D handle in dark and light, sidebar and chat icon, no replay when returning from the workspace, 375 px layout. vitest 16 passed, lint 0 errors, build OK. No component tests for the animation.
-
-- Archived (verbatim) in [`docs/chronicle_archive/2026-12_session_log.md`](chronicle_archive/2026-12_session_log.md): S-2026-12-22h; S-2026-12-22g; S-2026-12-22f; S-2026-12-22e; S-2026-12-22d; S-2026-12-22c; S-2026-12-22b; S-2026-12-22a; S-2026-12-21i; S-2026-12-21h; S-2026-12-21g; S-2026-12-21f; S-2026-12-21e; S-2026-12-21d; S-2026-12-21c; S-2026-12-21b; S-2026-12-21; S-2026-12-19b; S-2026-12-19; S-2026-12-18d; S-2026-12-18c; S-2026-12-18b; S-2026-12-18; S-2026-12-17
+- Archived (verbatim) in [`docs/chronicle_archive/2026-12_session_log.md`](chronicle_archive/2026-12_session_log.md): S-2026-12-22i; S-2026-12-22h; S-2026-12-22g; S-2026-12-22f; S-2026-12-22e; S-2026-12-22d; S-2026-12-22c; S-2026-12-22b; S-2026-12-22a; S-2026-12-21i; S-2026-12-21h; S-2026-12-21g; S-2026-12-21f; S-2026-12-21e; S-2026-12-21d; S-2026-12-21c; S-2026-12-21b; S-2026-12-21; S-2026-12-19b; S-2026-12-19; S-2026-12-18d; S-2026-12-18c; S-2026-12-18b; S-2026-12-18; S-2026-12-17
 
 ## 14. Glossary
 | Term | Meaning |
